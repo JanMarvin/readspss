@@ -96,10 +96,12 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     file += "/";
 
 
-    for (int32_t i = 0; i < k; ++i) {
+    for (size_t i = 0; i < static_cast<size_t>(k); ++i) {
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << "--- 7 ---" << std::endl;
+      // #nocov end
 
       file += "7"; //var
 
@@ -118,12 +120,13 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       int32_t pfmt3 = 0, wfmt3 = 0;
 
       if (vartypi == 0) {
-        pfmt1 = isdate, wfmt1 = isdate;
-        pfmt2 = 8, wfmt2 = 8;
-        pfmt3 = 2, wfmt3 = 2;
+        // F8.2 for numbers, DATE11 and DATETIME20 for dates
+        pfmt1 = isdate == 0 ? 5 : isdate, wfmt1 = pfmt1;
+        pfmt2 = isdate == 0 ? 8 : (isdate == 20 ? 11 : 20), wfmt2 = pfmt2;
+        pfmt3 = isdate == 0 ? 2 : 0, wfmt3 = pfmt3;
       } else {
         pfmt1 = 1, wfmt1 = 1;
-        pfmt2 = 8, wfmt2 = 8;
+        pfmt2 = vartypi, wfmt2 = vartypi;
         pfmt3 = 0, wfmt3 = 0;
       }
 
@@ -165,8 +168,10 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
       if (!Rf_isNull(label) && (Rf_length(label) == k )) {
 
+        // #nocov start
         if (debug)
           Rcpp::Rcout << "--- C ---" << std::endl;
+        // #nocov end
 
         file += "C"; //var
 
@@ -179,8 +184,10 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
     if (!Rf_isNull(labtabs) && (Rf_length(labtabs) > 0)) {
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << "--- D ---" << std::endl;
+      // #nocov end
 
       file += "D";
 
@@ -201,12 +208,14 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
 
       // numerics requires pnum1()
-      for (int32_t j = 0; j < labtab.size(); ++j) {
+      for (size_t j = 0; j < static_cast<size_t>(labtab.size()); ++j) {
 
+        // #nocov start
         if (debug) {
           Rcpp::Rcout << labtab(j) << std::endl; // val
           Rcpp::Rcout << labtn(j) << std::endl;  // lab
         }
+        // #nocov end
 
         file += pfnum(labtab(j));
         file += "/";
@@ -221,8 +230,10 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     file += "F";
 
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "--- F ---" << std::endl;
+    // #nocov end
 
 
     for (int64_t i = 0; i < n; ++i) {

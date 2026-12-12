@@ -1,29 +1,3 @@
-resize_vartyp <- function(vec, var = NULL) {
-
-  out <- NULL
-  for (i in seq_along(vec)) {
-
-    val <- vec[i]
-
-    if (is.null(var)) {
-      if (val <= 8) {
-        out <- c(out, val)
-      } else {
-        out <- c(out, c(val, rep(-1, (ceiling(val / 8) - 1))))
-      }
-    } else {
-      if (val <= 8) {
-        out <- c(out, var[i])
-      } else {
-        out <- c(out, c(var[i], rep(var[i], (ceiling(val / 8) - 1))))
-      }
-    }
-
-  }
-
-  out
-}
-
 #' write.sav
 #'
 #' Function to write an SPSS sav or zsav file from a data.frame().
@@ -31,19 +5,29 @@ resize_vartyp <- function(vec, var = NULL) {
 #' @param filepath _string_ full path where and how this file should be
 #'  stored
 #' @param label _character_ if any provided this must be a vector of
-#'  labels. It must be of size `ncol(dat)`
+#'  labels. It must be of size `ncol(dat)`. By default the `var.label`
+#'  attribute is used, if it exists.
 #' @param add.rownames _logical_ If `TRUE`, a new variable rownames
 #'  will be added to the sav-file.
-#' @param compress _logical_ should compression be used. If TRUE some
-#'  integers will be stored more efficiently. Everything will be stored in
-#'  chunks of 8 chars. Reduces memory size of sav-file.
+#' @param compress _logical_ should compression be used. If TRUE the values
+#'  are stored in a bytecode. Small whole numbers and blank strings take a
+#'  single byte. Reduces the size of the sav-file.
 #' @param convert.dates _logical_ should dates be converted to SPSS format.
 #' @param tz _character_ The name of the timezone convert.dates will use.
 #' @param debug _logical_ print debug information.
 #' @param is_zsav _logical_ explicitly create a zsav file. If the file
 #'  ending zsav is used, this is selected as default.
-#' @param disppar optional display parameter matrix. Needs documentation.
-#' @details Writing of strings longer than 255 chars is not provided.
+#' @param disppar optional display parameter matrix. It needs one row per
+#'  variable of the file and three columns: measure (1 nominal, 2 ordinal,
+#'  3 scale), column width and alignment (0 left, 1 right, 2 center).
+#' @details Strings are written as UTF-8. Strings longer than 255 bytes are
+#'  split into segments, as SPSS does. Variable names longer
+#'  than 8 characters or in lower case are stored as long variable names.
+#'
+#'  If `dat` has the attributes `missings` and `varmatrix` as returned by
+#'  `read.sav()` with `use.missings = FALSE`, the user defined missing values
+#'  are written too. They are only written for numerics and strings of up to
+#'  8 bytes.
 #'
 #' @return `write.sav` returns nothing
 #'
@@ -52,254 +36,335 @@ write.sav <- function(dat, filepath, label, add.rownames = FALSE,
                       compress = FALSE, convert.dates = TRUE, tz = "GMT",
                       debug = FALSE, is_zsav = FALSE, disppar) {
 
-  filepath <- path.expand(filepath)
-
   if (missing(filepath))
     stop("need a path")
 
-  attrlab <- attr(dat, "var.label")
+  filepath <- path.expand(filepath)
 
-  if (identical(attrlab, character(0)))
-    attrlab <- NULL
+  if (!is.data.frame(dat))
+    stop("dat must be a data.frame")
 
+  # attributes of a data.frame created by read.sav() ---------------------------
+  attrlab  <- attr(dat, "var.label")
+  attrmiss <- attr(dat, "missings")
+  attrvmat <- attr(dat, "varmatrix")
 
-  if (missing(label) && is.null(attrlab))
-    label <- ""
+  ncols <- ncol(dat)
 
-  if (missing(label) && !is.null(attrlab))
-    label <- attrlab
-
-  if (!identical(label, "") && (length(label) != ncol(dat)))
+  if (missing(label)) {
+    label <- rep("", ncols)
+    if (length(attrlab) == ncols)
+      label <- attrlab
+  } else if (identical(label, "")) {
+    label <- rep("", ncols)
+  } else if (length(label) != ncols) {
     stop("label and ncols differ. each col needs a label")
+  }
 
-  if (any(nchar(label)) > 255)
-    stop("longlabels not yet implemented")
+  label <- enc2utf8(as.character(label))
+  label[is.na(label)] <- ""
+
+  toolong <- which(nchar(label, type = "bytes") > 255)
+
+  if (length(toolong) > 0) {
+    warning("variable labels longer than 255 bytes are truncated.")
+
+    for (i in toolong) {
+      while (nchar(label[i], type = "bytes") > 255)
+        label[i] <- substr(label[i], 1, nchar(label[i]) - 1)
+    }
+  }
 
   if (add.rownames) {
-    dat <- data.frame(rownames = rownames(dat),
-                      dat, stringsAsFactors = FALSE)
+    dat <- data.frame(rownames = rownames(dat), dat, stringsAsFactors = FALSE)
+    label <- c("", label)
+    ncols <- ncol(dat)
   }
 
-  nams <- names(dat)
+  nams <- enc2utf8(names(dat))
 
-  # get labtab prior to any modification due to string sizes
-  ff <- which(sapply(dat, is.factor))
+  if (any(nchar(nams, type = "bytes") > 64))
+    stop("variable names longer than 64 bytes are not supported")
 
-  labtab <- lapply(ff, function(x) {
+  # type of every column. Everything that is not known is rejected ------------
+  # 0 double, 2 integer/factor/logical, 20 date, 22 date and time, 1 string
+  class <- integer(ncols)
 
-    ll <- levels(dat[[x]])
+  for (i in seq_len(ncols)) {
+    x <- dat[[i]]
+    if (inherits(x, "POSIXt")) {
+      class[i] <- 22L
+    } else if (inherits(x, "Date")) {
+      class[i] <- 20L
+    } else if (is.factor(x) || is.logical(x) || is.integer(x)) {
+      class[i] <- 2L
+    } else if (is.numeric(x)) {
+      class[i] <- 0L
+    } else if (is.character(x)) {
+      class[i] <- 1L
+    } else {
+      stop("column ", nams[i], " has the unsupported class ", class(x)[1])
+    }
+  }
 
-    x <- as.integer(labels(ll))
-    names(x) <- ll
+  # value labels of the factors. Taken prior to any modification
+  isfactor <- which(vapply(dat, is.factor, NA))
 
-    x
+  labtab <- lapply(isfactor, function(x) {
+    ll <- enc2utf8(levels(dat[[x]]))
+    codes <- seq_along(ll)
+    names(codes) <- ll
+    codes
   })
 
-  LONGVAR <- FALSE
+  # strings are written as UTF-8
+  for (i in which(class == 1L))
+    dat[[i]] <- enc2utf8(dat[[i]])
 
-  if (all(nchar(nams) <= 8) && (identical(toupper(nams), nams))) {
-    nams <- toupper(nams)
-    nvarnames <- substr(nams, 0, 8)
-  } else {
-    nvarnames <- paste0("VAR", seq_along(nams))
-    LONGVAR <- TRUE
+  # dates and date times are stored as seconds since 1582-10-14. Date times
+  # are stored as the clock time of the time zone.
+  if (convert.dates) {
+    origin <- as.POSIXct("1582-10-14", tz = "GMT")
+
+    for (i in which(class == 20L))
+      dat[[i]] <- as.vector(
+        julian(dat[[i]], as.Date("1582-10-14", tz = "GMT")) * 24 * 60 * 60
+      )
+
+    for (i in which(class == 22L)) {
+      lt <- as.POSIXlt(dat[[i]], tz = tz)
+      off <- lt$gmtoff
+
+      # the offset to UTC is not always available
+      if (is.null(off))
+        off <- rep(NA_real_, length(lt))
+
+      miss <- is.na(off) & !is.na(dat[[i]])
+
+      if (any(miss)) {
+        clock <- as.POSIXct(format(dat[[i]][miss], "%Y-%m-%d %H:%M:%S",
+                                   tz = tz), tz = "GMT")
+        off[miss] <- as.numeric(clock) - as.numeric(dat[[i]][miss])
+      }
+
+      secs <- as.numeric(dat[[i]]) + off -
+        as.numeric(origin)
+      dat[[i]] <- secs
+    }
   }
 
-  vtyp <- as.integer(sapply(dat, is.character))
-  vtyp[vtyp != 0] <- as.integer(sapply(dat[vtyp != 0],
-                                       function(x) max(nchar(x), na.rm = TRUE)))
+  # strings: width in bytes. Widths above 255 are split in segments of 255 data
+  # bytes. All segments but the last have a width of 255 ----------------------
+  width <- integer(ncols)
 
-
-  if (any(vtyp > 255)) {
-    message("if you really need this, split the string into segments of 255")
-    stop("Strings longer than 255 characters not yet implemented")
+  for (i in which(class == 1L)) {
+    nb <- nchar(dat[[i]], type = "bytes")
+    width[i] <- max(1L, nb, na.rm = TRUE)
   }
 
-  vtyp <- ceiling(vtyp / 8) * 8
+  nseg <- ifelse(width > 255L, as.integer(ceiling(width / 252)), 1L)
 
-  vtyp[vtyp > 255] <- 255
-
-  vartypes <- resize_vartyp(vtyp)
-
-  vartypes[vartypes > 255] <- 255
-
-  nams <- vector("character", length(vartypes))
-  nams[vartypes > -1] <- nvarnames
-
-  nvarnames <- nams
-
-  # update factor position with new varnames
-  pos <- which(nvarnames != "")
-
-  if (length(ff) > 0)  {
-    ff <- sapply(ff, function(x) {
-      # newnam <- nvm[x]
-      x <- pos[x]
-      # names(x) <- newnam
-
-      x
-    })
+  # short names ------------------------------------------------------------------
+  # the short name is the upper case long name, as long as the name allows it.
+  # SPSS joins the segments of very long strings by these names.
+  shortnames <- character(length(nams))
+  for (i in seq_along(nams)) {
+    cand <- toupper(iconv(enc2utf8(nams[i]), "UTF-8", "ASCII", sub = ""))
+    cand <- gsub("[^A-Z0-9_.@#$]", "", cand)
+    cand <- substr(cand, 1L, 8L)
+    if (!nzchar(cand) || !grepl("^[A-Z@#$]", cand))
+      cand <- substr(paste0("VAR", cand), 1L, 8L)
+    k <- 0L
+    base <- cand
+    while (cand %in% shortnames[seq_len(i - 1L)]) {
+      k <- k + 1L
+      cand <- paste0(substr(base, 1L, 8L - nchar(k)), k)
+    }
+    shortnames[i] <- cand
   }
+
+  LONGVAR <- !identical(shortnames, nams)
+
+  # fields: a column, or a segment of a column --------------------------------
+  fcol  <- rep(seq_len(ncols), nseg)
+  fseg  <- sequence(nseg)
+  first <- fseg == 1L
+
+  fwid <- integer(length(fcol))
+
+  for (i in which(class == 1L)) {
+    if (nseg[i] == 1L)
+      fwid[fcol == i] <- width[i]
+    else
+      fwid[fcol == i] <- c(rep(255L, nseg[i] - 1L),
+                           width[i] - 252L * (nseg[i] - 1L))
+  }
+
+  # SPSS expects a full last segment to be as wide as the others
+  fwid[fseg > 1L & fwid == 252L] <- 255L
+
+  foff <- (fseg - 1L) * 255L
+
+  # the segments of a very long string hold 255 data bytes in 256 bytes
+  flen <- fwid
+  vlsf <- nseg[fcol] > 1L
+  flen[vlsf] <- 255L
+  lastf <- vlsf & fseg == nseg[fcol]
+  flen[lastf] <- width[fcol][lastf] - 255L * (nseg[fcol][lastf] - 1L)
+
+  fname <- shortnames[fcol]
+  used  <- fname[first]
+  suffix <- c(0:9, LETTERS)
+  suffix <- c(suffix, as.vector(outer(suffix, suffix, paste0)))
+
+  for (f in which(!first)) {
+    base <- shortnames[fcol[f]]
+    done <- FALSE
+    for (nch in 5:1) {
+      for (sfx in suffix) {
+        cand <- paste0(substr(base, 1, nch), sfx)
+        if (!(cand %in% used)) {
+          fname[f] <- cand
+          used <- c(used, cand)
+          done <- TRUE
+          break
+        }
+      }
+      if (done) break
+    }
+    if (!done)
+      stop("could not create a name for a segment of ", nams[fcol[f]])
+  }
+
+  flabel <- label[fcol]
+  flabel[!first] <- ""
+
+  # very long strings and long names. The entries of the very long strings are
+  # terminated by NUL and TAB. This is done when the record is written.
+  longstrings <- character(0)
+  vls <- which(nseg > 1L)
+  if (length(vls) > 0)
+    longstrings <- paste0(shortnames[vls], "=", sprintf("%05d", width[vls]))
 
   longvarnames <- ""
-  if ((length(nvarnames) > length(names(dat))) || LONGVAR)
-    longvarnames <- paste(
-      paste0(nvarnames[nvarnames != ""], "=", names(dat)),
-      collapse = "\t")
+  if (LONGVAR)
+    longvarnames <- paste(paste0(shortnames, "=", nams), collapse = "\t")
 
-  systime <- Sys.time()
-  timestamp <- substr(systime, 12, 19)
-  lct <- Sys.getlocale("LC_TIME")
-  Sys.setlocale("LC_TIME", "C")
-  datestamp <- format(Sys.Date(), "%d %b %y")
-  Sys.setlocale("LC_TIME", lct)
+  # user defined missing values --------------------------------------------------
+  fnmiss <- integer(length(fcol))
+  fmiss  <- vector("list", length(fcol))
 
+  if (!is.null(attrmiss) && length(attrmiss) > 0 && !is.null(attrvmat)) {
 
-  ii <- sapply(dat, is.integer)
-  nn <- sapply(dat, function(x) {
-    is.numeric(x) | is.factor(x)
-  })
-  itc <- rep(0, NCOL(dat))
+    nmissvar <- attrvmat[, 3]
 
-  # get vartyp used for display parameters. has to be selected prior to
-  # compression. otherwise factor will be wrongfully identified as integer.
-  vartypen <- sapply(dat, function(x) class(x)[[1]])
+    if (NROW(attrvmat) == ncols - add.rownames &&
+        sum(nmissvar != 0) == length(attrmiss)) {
 
-  # if compression is selected, try to store numeric, logical and factor as
-  # integer and try to compress integer as uint8 (with bias). Since R does
-  # only know numeric and integer, this needs additional testing if a
-  # conversion is safe.
-  if (compress) {
-    message("Compression is still experimental. Testing is welcome!")
-    # check if numeric can be stored as integer
-    numToCompress <- sapply(dat[nn], saveToExport)
+      cols <- which(nmissvar != 0) + add.rownames
 
-    # convert numeric to integer without loss of information
-    if (any(numToCompress)) {
-      saveToConvert <- names(numToCompress[numToCompress])
-      # replace numeric as integer
-      dat[saveToConvert] <- sapply(dat[saveToConvert], as.integer)
-    }
+      for (m in seq_along(cols)) {
+        i <- cols[m]
+        f <- which(fcol == i & first)
+        entry <- attrmiss[[m]]
 
-    # ii integer and not all missing
-    ii <- sapply(dat, function(x) {
-      (is.logical(x) | is.integer(x))
-    })
+        if (width[i] > 8L)
+          next
 
-    gg <- FALSE
-    dat_ii <- dat[names(ii)[ii]] # might have length 0
-    # gg check for ii if is.integer and min >= 100 and max < 151 (in range of)
-    # uint8 +100 bias. Values > 250 are missing.
-    if (length(dat_ii) > 0)
-      gg <- sapply(dat_ii, function(x) {
-        z <- NULL
-        # if all values are missing, return TRUE: will write 255 in output
-        if (all(is.na(x))) {
-          z <- TRUE
+        # codes of factors and the seconds of dates are no longer the values
+        # the definition was made for
+        if (is.factor(dat[[i]]) || class[i] %in% c(20L, 22L))
+          next
+
+        nm <- as.integer(entry[1])
+        vals <- entry[-1]
+
+        if (length(vals) != abs(nm))
+          next
+
+        if (class[i] == 1L) {
+          vals <- as.character(vals)
         } else {
-          # check if value can be stored as uint8 with bias
-          z <- (min(x, na.rm = TRUE) >= -100 & max(x, na.rm = TRUE) < 151)
+          vals <- as.numeric(vals)
         }
-        z
-      })
 
-    # adjust gg to the length of dat
-    gg <- gg[names(dat)]
-    # logical matrix: is integer and good for compression?
-    checkll <- rbind(ii, gg)
+        fnmiss[f] <- nm
+        fmiss[[f]] <- vals
+      }
 
-    # logical for integer compression
-    itc <- apply(checkll, 2, all)
-
+    } else {
+      warning("The missings attribute does not match the data. ",
+              "User defined missing values are not written.")
+    }
   }
 
-  cc <- sapply(dat, is.character)
+  # display parameters: measure, width and alignment of every variable ----------
+  nfields <- length(fcol)
 
-  vartyp <- NA
-  vartyp[vartypen == "factor" | vartypen == "logical"] <- -1
-  vartyp[vartypen == "numeric" | vartypen == "integer"] <- 0
-  vartyp[vartypen == "character"] <- 1
-  vartyp[vartypen == "Date"] <- 20
-  vartyp[vartypen == "POSIXct"] <- 22
-
-  if (convert.dates) {
-    dates <- which(sapply(dat,
-                          function(x) inherits(x, "Date"))
-    )
-    for (v in dates)
-      dat[[v]] <- as.vector(
-        julian(dat[[v]], as.Date("1582-10-14", tz = "GMT")) * 24 * 60 * 60
-      )
-    dates <- which(
-      sapply(dat, function(x) inherits(x, "POSIXt"))
-    )
-    for (v in dates)
-      dat[[v]] <- as.vector(
-        round(julian(dat[[v]], ISOdate(1582, 10, 14, tz = tz))) * 24 * 60 * 60
-      )
-  }
-
-  # optional disppar parameter. if none is passed to the function, create a
-  # default one with a few selected parameters.
-  # TODO: add a similar logic for varmatrix
   if (missing(disppar)) {
 
-    measure <- rep(NA, ncol(dat))
-    # nominal if factor, logical or character; else metric
-    # (nominal 1, ordinal 2, metric 3)
-    sel <- vartyp == -1 | vartyp == 1
-    measure[sel] <- 1
-    measure[!sel] <- 3
+    nominal <- vapply(dat, function(x) {
+      is.character(x) || is.factor(x) || is.logical(x)
+    }, NA)
+    measure <- ifelse(nominal[fcol], 1L, 3L)
+    colwidth <- ifelse(class[fcol] %in% c(20L, 22L), 10L, 8L)
+    alignment <- ifelse(class[fcol] == 1L, 0L, 1L)
 
-    colwidth <- rep(NA, ncol(dat))
-    # colwidth 10 if date; else 8
-    sel <- vartyp == 20 | vartyp == 22
-    colwidth[sel] <- 10
-    colwidth[!sel] <- 8
+    disppar <- cbind(measure, colwidth, alignment)
 
-    alignment <- rep(NA, ncol(dat))
-    # characters left aligned; else right
-    # (1 right, 2 center, 3 left)
-    sel <- vartyp == 1
-    alignment[sel] <- 3
-    alignment[!sel] <- 1
+  } else {
 
-    # create disppar matrix
-    disppar <- matrix(c(measure, colwidth, alignment),
-                      ncol = 3)
+    disppar <- as.matrix(disppar)
+
+    if (NCOL(disppar) != 3)
+      stop("disppar needs three columns")
+
+    if (NROW(disppar) == ncols) {
+      disppar <- disppar[fcol, , drop = FALSE]
+    } else if (NROW(disppar) != nfields) {
+      stop("disppar needs one row per variable")
+    }
   }
 
-  # make it flat
-  disppar <- c(t(disppar))
+  disppar <- as.integer(c(t(disppar)))
 
-  # resize vartyp for long strings
-  if (length(vartyp) != length(vartypes)) {
-    vartyp <- resize_vartyp(vtyp, vartyp)
-  }
+  # value labels point to the first slot of the variable ------------------------
+  slots <- ifelse(fwid == 0L, 1L, ceiling(fwid / 8))
+  firstslot <- cumsum(c(1L, slots))[seq_len(nfields)]
+  haslabel <- as.integer(firstslot[match(isfactor, fcol)])
 
-  if (length(label) != length(vartypes)) {
-    label <- resize_vartyp(vtyp, label)
-  }
+  # time stamps are written in C locale
+  lct <- Sys.getlocale("LC_TIME")
+  on.exit(Sys.setlocale("LC_TIME", lct), add = TRUE)
+  Sys.setlocale("LC_TIME", "C")
+  datestamp <- format(Sys.Date(), "%d %b %y")
+  timestamp <- format(Sys.time(), "%H:%M:%S")
 
-  attr(dat, "vtyp") <- vtyp
-  attr(dat, "vartyp") <- vartyp
-  attr(dat, "vartypes") <- vartypes
-  attr(dat, "nvarnames") <- nvarnames
-  attr(dat, "longvarnames") <- longvarnames
-  attr(dat, "timestamp") <- timestamp
-  attr(dat, "datestamp") <- datestamp
-  attr(dat, "label") <- label
-  attr(dat, "haslabel") <- ff
-  attr(dat, "labtab") <- labtab
-  attr(dat, "itc") <- itc
-  attr(dat, "cc") <- cc
-  attr(dat, "disppar") <- disppar
+  info <- list(
+    col = fcol - 1L,
+    off = as.integer(foff),
+    len = as.integer(flen),
+    wid = as.integer(fwid),
+    class = class[fcol],
+    name = fname,
+    label = flabel,
+    nmiss = fnmiss,
+    miss = fmiss,
+    disppar = disppar,
+    haslabel = haslabel,
+    labtab = labtab,
+    product = paste0("readspss ", as.character(utils::packageVersion("readspss"))),
+    timestamp = timestamp,
+    datestamp = datestamp,
+    longvarnames = longvarnames,
+    longstrings = longstrings
+  )
 
   if (file_ext(filepath) == "zsav")
     is_zsav <- TRUE
 
-  if (is_zsav)
-    message("Zsav compression is still experimental. Testing is welcome!")
+  tempPath <- tempfile("readspss_zsa_", fileext = ".tmp")
+  on.exit(unlink(tempPath), add = TRUE)
 
-  writesav(filepath, dat, compress, debug, is_zsav)
+  writesav(filepath, dat, info, compress, debug, is_zsav, tempPath)
 }

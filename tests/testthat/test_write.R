@@ -325,3 +325,184 @@ test_that("round-trip is within one ulp", {
 
   expect_identical(got[1], 1e6)
 })
+
+test_that("very long strings, UTF-8 and date times round trip", {
+  n <- 6
+  dd <- data.frame(
+    id = seq_len(n),
+    s300 = vapply(seq_len(n), function(i) strrep("x", 250 + i * 20), ""),
+    s1000 = vapply(seq_len(n), function(i) strrep("\u00e4b", i * 80), ""),
+    umlauts = rep("\u00e4\u00f6\u00fc\u00df\u00e4\u00f6\u00fc\u00df", n),
+    edge = c(-100, -99, 0, 150, 151, 152),
+    tm = as.POSIXct("2020-01-01 21:30:40", tz = "GMT") + 3600 * seq_len(n),
+    stringsAsFactors = FALSE
+  )
+
+  for (compress in c(FALSE, TRUE)) {
+    for (is_zsav in c(FALSE, TRUE)) {
+      tmp <- tempfile(fileext = ".sav")
+      write.sav(dd, tmp, compress = compress, is_zsav = is_zsav, tz = "GMT")
+      got <- read.sav(tmp)
+      expect_equal(got$s300, dd$s300)
+      expect_equal(got$s1000, dd$s1000)
+      expect_equal(got$umlauts, dd$umlauts)
+      expect_equal(got$edge, dd$edge)
+      expect_equal(as.numeric(got$tm), as.numeric(dd$tm))
+    }
+  }
+})
+
+test_that("missing value declarations round trip", {
+  dd <- data.frame(a = c(1, 2, 99, 4), b = c(1, -5, 7, 8))
+  tmp <- tempfile(fileext = ".sav")
+  write.sav(dd, tmp)
+  x <- read.sav(tmp, use.missings = FALSE)
+
+  vm <- attr(x, "varmatrix")
+  vm[1, 3] <- 1
+  vm[2, 3] <- 2
+  attr(x, "varmatrix") <- vm
+  attr(x, "missings") <- list(c(1, 99), c(2, -5, 0))
+
+  tmp2 <- tempfile(fileext = ".sav")
+  write.sav(x, tmp2)
+  y <- read.sav(tmp2, use.missings = FALSE)
+  expect_equal(unname(attr(y, "missings")), unname(attr(x, "missings")))
+
+  z <- read.sav(tmp2)
+  expect_true(is.na(z$a[3]))
+  expect_true(is.na(z$b[2]))
+})
+
+test_that("missing value declarations are not carried to factor codes", {
+  dd <- data.frame(a = c(27, 34, 50, 27), b = 1:4)
+  tmp <- tempfile(fileext = ".sav")
+  write.sav(dd, tmp)
+  x <- read.sav(tmp, use.missings = FALSE)
+  x$a <- factor(x$a, labels = c("27 y.o.", "34 y.o.", "50 y.o."))
+
+  vm <- attr(x, "varmatrix")
+  vm[1, 3] <- -2
+  attr(x, "varmatrix") <- vm
+  attr(x, "missings") <- list(c(-2, 0, 100))
+
+  tmp2 <- tempfile(fileext = ".sav")
+  write.sav(x, tmp2)
+  y <- read.sav(tmp2)
+  expect_equal(as.character(y$a), as.character(x$a))
+})
+
+test_that("variable labels are written per variable", {
+  dd <- data.frame(a = 1:3, b = c("x", "y", "z"), c = c(1.5, 2.5, 3.5))
+  attr(dd, "var.label") <- c("first", "", "third")
+  tmp <- tempfile(fileext = ".sav")
+  write.sav(dd, tmp)
+  expect_equal(attr(read.sav(tmp), "var.label"), c("first", "", "third"))
+})
+
+test_that("leading spaces and segment boundaries are kept", {
+  dd <- data.frame(
+    s = c("   a", "b   ", "  c  ", "d"),
+    stringsAsFactors = FALSE
+  )
+  dd$l <- c(
+    paste0(strrep("x", 254), " ", strrep("y", 20)),
+    paste0(strrep("x", 255), strrep(" ", 10), "z"),
+    strrep("x", 10),
+    ""
+  )
+
+  for (compress in c(FALSE, TRUE)) {
+    tmp <- tempfile(fileext = ".sav")
+    write.sav(dd, tmp, compress = compress)
+    got <- read.sav(tmp)
+    expect_equal(got$s, c("   a", "b", "  c", "d"))
+    expect_equal(got$l, c(dd$l[1:3], ""))
+  }
+})
+
+test_that("portable files hold the widths and formats of their variables", {
+  tmp <- tempfile(fileext = ".por")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(n = c(1.5, NA), s = c(strrep("a", 255), "b"),
+                   e = c("", ""), d = as.Date(c("2020-01-31", NA)),
+                   stringsAsFactors = FALSE)
+  write_por(dd, tmp)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+  txt <- rawToChar(raw[!raw %in% as.raw(c(0, 10, 13))])
+
+  # a string is written with its width and an A format of the same width
+  expect_true(grepl("S1/8F/0/1/8F/0/", txt, fixed = TRUE, useBytes = TRUE))
+  # numbers are F8.2, dates DATE11
+  expect_true(grepl("N5/8/2/5/8/2/", txt, fixed = TRUE, useBytes = TRUE))
+  expect_true(grepl("DK/B/0/K/B/0/", txt, fixed = TRUE, useBytes = TRUE))
+
+  res <- read_por(tmp)
+  expect_equal(res$S, dd$s)
+  expect_equal(res$E, dd$e)
+  expect_equal(res$N, dd$n)
+})
+
+test_that("a very long string that fills its segments has a last segment of full width", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  for (w in c(504L, 756L)) {
+    dd <- data.frame(s = c(strrep("a", w), "b"), stringsAsFactors = FALSE)
+    write_sav(dd, tmp, compress = FALSE)
+
+    con <- file(tmp, "rb")
+    raw <- readBin(con, "raw", file.size(tmp))
+    close(con)
+
+    # variable records of strings with a width of 255
+    pat <- as.raw(c(2, 0, 0, 0, 255, 0, 0, 0))
+    hits <- which(raw == pat[1])
+    hits <- hits[vapply(hits, function(i) all(raw[i + 0:7] == pat), NA)]
+    expect_length(hits, as.integer(ceiling(w / 252)))
+
+    expect_equal(read_sav(tmp)$s, dd$s)
+  }
+})
+
+test_that("strings with more than 36 segments get names", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(s = c(strrep("a", 9500), strrep("b", 32767)),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp)
+
+  expect_equal(read_sav(tmp)$s, dd$s)
+})
+
+test_that("short names follow the long names and very long strings are named after them", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(id = 1:2, long = c(strrep("a", 300), strrep("b", 600)))
+  names(dd)[1] <- "Id Number"
+  dd$"Id Number Two" <- 3:4
+  write_sav(dd, tmp, compress = FALSE)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+  txt <- rawToChar(raw[raw != as.raw(0)])
+
+  expect_true(grepl("LONG=long", txt, fixed = TRUE, useBytes = TRUE))
+  expect_true(grepl("LONG=00600", txt, fixed = TRUE, useBytes = TRUE))
+  expect_equal(names(read_sav(tmp)), names(dd))
+})
+
+test_that("variable labels above 255 bytes are truncated", {
+  dd <- data.frame(a = 1:2)
+  attr(dd, "var.label") <- strrep("\u00e4", 200)
+  tmp <- tempfile(fileext = ".sav")
+  expect_warning(write.sav(dd, tmp), "truncated")
+  expect_equal(nchar(attr(read.sav(tmp), "var.label"), "bytes"), 254L)
+})

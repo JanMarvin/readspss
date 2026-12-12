@@ -87,8 +87,9 @@ write.por <- function(dat, filepath, label, add.rownames = FALSE,
   }
 
   vtyp <- as.integer(sapply(dat, is.character))
-  vtyp[vtyp != 0] <- as.integer(sapply(dat[vtyp != 0],
-                                       function(x) max(nchar(x), na.rm = TRUE)))
+  vtyp[vtyp != 0] <- as.integer(sapply(dat[vtyp != 0], function(x) {
+    max(1L, nchar(x, type = "bytes"), na.rm = TRUE)
+  }))
 
   ff <- which(sapply(dat, is.factor))
 
@@ -98,8 +99,6 @@ write.por <- function(dat, filepath, label, add.rownames = FALSE,
   if (any(vtyp > 255)) {
     stop("Strings longer than 255 characters not yet implemented")
   }
-
-  vtyp <- ceiling(vtyp / 8) * 8
 
   fun <- function(vec) {
 

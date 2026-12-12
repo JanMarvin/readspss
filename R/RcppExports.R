@@ -76,15 +76,17 @@ writepor <- function(filePath, dat) {
 
 #' writes the binary SPSS file
 #'
-#' @param filePath The full systempath to the dta file you want to import.
+#' @param filePath The full systempath to the sav file.
 #' @param dat the data frame
+#' @param info a list describing the fields of the file
 #' @param compress the file
 #' @param debug print debug information
 #' @param is_zsav write zsav
+#' @param tempPath path of a temporary file used for zsav files
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-writesav <- function(filePath, dat, compress, debug, is_zsav) {
-    invisible(.Call(`_readspss_writesav`, filePath, dat, compress, debug, is_zsav))
+writesav <- function(filePath, dat, info, compress, debug, is_zsav, tempPath) {
+    invisible(.Call(`_readspss_writesav`, filePath, dat, info, compress, debug, is_zsav, tempPath))
 }
 

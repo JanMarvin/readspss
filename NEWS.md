@@ -24,6 +24,15 @@
   matched case insensitively to the variables, and extended multiple
   response sets (subtype 19) are recognized.
 
+* `write.sav()` was rewritten. It now writes strings longer than 255 bytes,
+  measures string widths in bytes (UTF-8), writes date times with a date
+  time format, writes user defined missing values if the `missings` and
+  `varmatrix` attributes are present, and writes variable labels per
+  variable. Compressed files no longer store -100 wrongly, and writing
+  large data frames is much faster. The temporary file for zsav files is
+  now a tempfile instead of a file in the working directory. Variable
+  labels longer than 255 bytes are truncated with a warning.
+
 # readspss 0.20
 
 ## Bug fixes

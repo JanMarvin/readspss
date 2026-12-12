@@ -24,14 +24,15 @@ write.sav(
 stored}
 
 \item{label}{\emph{character} if any provided this must be a vector of
-labels. It must be of size \code{ncol(dat)}}
+labels. It must be of size \code{ncol(dat)}. By default the \code{var.label}
+attribute is used, if it exists.}
 
 \item{add.rownames}{\emph{logical} If \code{TRUE}, a new variable rownames
 will be added to the sav-file.}
 
-\item{compress}{\emph{logical} should compression be used. If TRUE some
-integers will be stored more efficiently. Everything will be stored in
-chunks of 8 chars. Reduces memory size of sav-file.}
+\item{compress}{\emph{logical} should compression be used. If TRUE the values
+are stored in a bytecode. Small whole numbers and blank strings take a
+single byte. Reduces the size of the sav-file.}
 
 \item{convert.dates}{\emph{logical} should dates be converted to SPSS format.}
 
@@ -42,7 +43,9 @@ chunks of 8 chars. Reduces memory size of sav-file.}
 \item{is_zsav}{\emph{logical} explicitly create a zsav file. If the file
 ending zsav is used, this is selected as default.}
 
-\item{disppar}{optional display parameter matrix. Needs documentation.}
+\item{disppar}{optional display parameter matrix. It needs one row per
+variable of the file and three columns: measure (1 nominal, 2 ordinal,
+3 scale), column width and alignment (0 left, 1 right, 2 center).}
 }
 \value{
 \code{write.sav} returns nothing
@@ -51,5 +54,12 @@ ending zsav is used, this is selected as default.}
 Function to write an SPSS sav or zsav file from a data.frame().
 }
 \details{
-Writing of strings longer than 255 chars is not provided.
+Strings are written as UTF-8. Strings longer than 255 bytes are
+split into segments, as SPSS does. Variable names longer
+than 8 characters or in lower case are stored as long variable names.
+
+If \code{dat} has the attributes \code{missings} and \code{varmatrix} as returned by
+\code{read.sav()} with \code{use.missings = FALSE}, the user defined missing values
+are written too. They are only written for numerics and strings of up to
+8 bytes.
 }

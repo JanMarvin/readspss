@@ -51,18 +51,6 @@ inline std::vector<std::string> split(
   return result;
 }
 
-struct info_t {
-  Rcpp::IntegerVector vtyp;
-  Rcpp::IntegerVector cc;
-  Rcpp::IntegerVector itc;
-  Rcpp::IntegerVector vartypes;
-  Rcpp::IntegerVector vartyp;
-  Rcpp::CharacterVector nvarnames;
-  Rcpp::CharacterVector label;
-  Rcpp::IntegerVector haslabel;
-  Rcpp::List labtab;
-  Rcpp::IntegerVector disppar;
-};
 
 template <typename T>
 T readbin( T t , std::istream& sav, bool swapit)
@@ -227,7 +215,7 @@ template <typename T>
 inline std::string readstring(std::string &mystring, T& sav)
 {
 
-  if (!sav.read(&mystring[0], mystring.size()))
+  if (!sav.read(&mystring[0], static_cast<std::streamsize>(mystring.size())))
     Rcpp::stop("char: a binary read error occurred");
 
   return(mystring);
@@ -561,7 +549,7 @@ inline void writestr(std::string val_s, int32_t len, std::fstream& sav)
   val_stream << std::left << std::setw(len) << std::setfill(' ') << val_s;
   std::string val_strl = val_stream.str();
 
-  sav.write(val_strl.c_str(),val_strl.length());
+  sav.write(val_strl.c_str(), static_cast<std::streamsize>(val_strl.length()));
 
 }
 
