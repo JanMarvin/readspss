@@ -15,413 +15,225 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <string>
-#include <fstream>
-#include <streambuf>
+#include <math.h>
+#include <float.h>
 
 #include "spss.h"
+#include "read_sav_known_n.h"
+#include "savenc.h"
 
-Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
-                             const bool swapit, const uint8_t cflag,
-                             const bool debug,
-                             int64_t n, int32_t kv,
-                             Rcpp::IntegerVector vtyp,
-                             Rcpp::NumericVector res,
-                             std::vector<int32_t> vartype,
-                             const double lowest,
-                             const double highest,
-                             const int32_t bias) {
+namespace {
 
-  // final position
-  auto curpos = sav.tellg();
-  sav.seekg(0, std::ios_base::end);
-  auto endoffile = sav.tellg();
-  sav.seekg(curpos);
+// bytes of the pieces of a string to a CHARSXP. Bytes after the declared width
+// and after a zero byte are padding, trailing white space is padding unless it
+// is data of a part of a very long string. part is 1 for a part of a very
+// long string with more parts following, 2 for the last part
+inline SEXP make_cell (const char* s, size_t len, size_t width, uint8_t part,
+                       Recoder const& rec, int64_t& replaced) {
 
-  bool eof = 0;
-  uint8_t val_b = 0;
-  int32_t kk = 0;
-  int64_t nn = 0;
+  if (len > width)
+    len = width;
 
-  // data is read in 8 byte chunks. k*n/8 (data remains)
-  double chunk = 0, val_d = 0;
+  const void* const zero = memchr(s, 0, len);
+  if (zero != nullptr)
+    len = static_cast<size_t>(static_cast<const char*>(zero) - s);
 
-
-  if (debug) {
-    Rcpp::Rcout << "cflag: " << cflag
-                << "\ncurpos: " << curpos
-                << "\nendpos: " << endoffile
-                << std::endl;
+  if (part != 1) {
+    while (len > 0 && isspace(static_cast<unsigned char>(s[len - 1])))
+      --len;
   }
 
+  unsigned char bits = 0;
+  for (size_t i = 0; i < len; ++i)
+    bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(s[i]));
 
-  // cflag 1 = compression int8_t - bias
-  if ((cflag == 1) | (cflag == 2)) {
-    std::string start = "";
-    int32_t res_i = 0, res_kk = 0, kk_i = 0;
+  // the parts of a very long string are cut at a number of bytes, which can
+  // be in the middle of a character. They are checked after they are joined
+  if (bits >= 0x80 && rec.utf8 && part != 0)
+    return Rf_mkCharLenCE(s, static_cast<int>(len), CE_UTF8);
 
-    while (!(sav.tellg() == endoffile) && !eof) { // data import until nn = n
+  if (bits >= 0x80 && rec.utf8)
+    len = utf8_complete_length(s, len);
 
-      Rcpp::checkUserInterrupt();
+  if (bits < 0x80 || !rec.active())
+    return Rf_mkCharLenCE(s, static_cast<int>(len), CE_NATIVE);
 
+  std::string out;
+  if (!to_utf8(s, len, rec, out))
+    ++replaced;
 
-      // data is stored rowwise-ish.
+  return Rf_mkCharLenCE(out.data(), static_cast<int>(out.size()), CE_UTF8);
+}
 
-      // chunk is 8 bit long. it gives the structure of the data. If it contains
-      // only uint8_t it stores 8 vals. If data contains doubles it stores a
-      // 253 and the next 8 byte will be the double.
+}
 
-      chunk = readbin(val_d, sav, 0);
+int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
+                       int64_t nmax, SavColumns const& cols,
+                       Recoder const& rec, int64_t& replaced) {
 
-      Rcpp::IntegerVector chunkvec(8);
+  int32_t const kv = cols.kv;
+  bool const fill = !cols.col.empty();
+  int64_t nn = 0;
 
-      // therefor with respect to the required data structure (numerics and
-      // strings) the data has to be read.
-      // e.g. if there are 2 vals, in the first 8 bit may be 4 rows.
+  // buffer for the parts of a string
+  std::vector<char> sbuf;
 
-      union {
-        double d;
-        uint8_t byte[8];
-      } u;
+  if (cflag == 0) {
 
-      u.d = chunk;
+    // the bytes of a row
+    int64_t rowbytes = 0;
+    for (int32_t k = 0; k < kv; ++k)
+      rowbytes += cols.width[k] == 0 ? 8 : 8 * cols.pieces[k];
 
-      for (int8_t i=0; i<8; ++i)
-      {
+    if (!fill) {
+      int64_t const rows = rowbytes > 0 ? src.total() / rowbytes : 0;
+      return std::min(rows, nmax);
+    }
 
-        val_b = u.byte[i];
+    for (; nn < nmax; ++nn) {
 
-        // 0 = empty
-        // 1:251 = numeric/string
-        // each 253 follow up on a string or double in next block
+      for (int32_t k = 0; k < kv; ++k) {
 
-        if (kk < 0 || kk >= kv || kk_i < 0 ||
-            static_cast<size_t>(kk_i) >= vartype.size())
-          Rcpp::stop("The data section is inconsistent with the dictionary.");
+        if (cols.width[k] == 0) {
 
-        int32_t len = 0;
-        int32_t const type = vartype[kk_i];
-        len = type;
+          if (!src.ensure(8))
+            return nn;
 
-        // kk_i is index of the original number of variables
-        // kk_i is reset once kv the new number of varialbes is reachead
-        ++kk_i;
+          double val;
+          memcpy(&val, src.data(), 8);
+          src.skip(8);
+          if (swapit)
+            val = swap_endian(val);
 
+          // Not sure why, but -DBL_MAX is a missing in some sav-files
+          if (val < cols.lowest || val > cols.highest || val == -DBL_MAX)
+            val = NA_REAL;
 
-        // if (debug) {
-        //   Rprintf("val_b: %d - type: %d - kk: %d - nn: %d\n",
-        //           val_b, type, kk+1, nn+1);
-        //
-        //   Rprintf("res_i: %d\n", res_i);
-        // }
+          REAL(cols.col[k])[nn] = val;
 
-
-        // res_kk is the amount of chunks required to read until the
-        // string is completely read
-        res_kk = static_cast<int32_t>(res[kk]);
-
-        switch (val_b)
-        {
-
-        case 0:
-        {
-          --kk_i;
-          --kk;
-          break;
-          // ignored
-        }
-
-        default: // (val_b >= 1 & val_b <= 251) {
-        {
-
-          switch(type)
-        {
-
-        case 0:
-        {
-          // SPSS compression
-          if (val_b < lowest || val_b > highest)
-            REAL(VECTOR_ELT(df,kk))[nn] = NA_REAL;
-          else
-            REAL(VECTOR_ELT(df,kk))[nn] = val_b - bias;
-
-          if (debug)
-            Rprintf("val_b: %d\n", val_b - bias);
-
-          break;
-        }
-
-        default:
-        {
-
-          if (len==-1 || (len !=0 && len !=8) )
-            len = 8;
-
-          // beginning of a new string
-          std::string val_s (len, '\0');
-          val_s = readstring(val_s, sav);
-          start.append( val_s );
-
-          // if res_i == res_kk the full string was read and
-          // can be written else continue the string
-          if (res_i == res_kk-1) {
-
-            Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = start;
-
-            if (debug)
-              Rcpp::Rcout << start << std::endl;
-
-            // string completly written, reset start and res_i
-            // and switch to next cell
-            start = "";
-            res_i = 0;
-          } else {
-            // string will be continued
-            ++res_i;
-          }
-
-          break;
-        }
-
-        }
-
-          break;
-        }
-
-        case 252:
-        {
-          // 252 should be end of file, but as many things
-          // it is not required to be inside the file
-          eof = true;
-
-          if (debug)
-            Rcpp::Rcout << "eof: found" << std::endl;
-
-          break;
-        }
-
-        case 253:
-        {
-          //           Rcpp::Rcout << "## Debug ... 253" << std::endl;
-          //           Rprintf("nn %d & kk %d \n", nn, kk);
-          switch(type)
-        {
-
-        case 0:
-        {
-          val_d = readbin(val_d, sav, swapit);
-
-          if (val_d < lowest || val_d > highest)
-            val_d = NA_REAL;
-
-          REAL(VECTOR_ELT(df,kk))[nn] = val_d;
-
-          if (debug)
-            Rprintf("%f \n", val_d);
-
-          break;
-        }
-
-        default:
-        {
-
-          // spss length 1:251 indicate a string. the value is the string
-          // size. obvious spss uses the size to determine the size of the
-          // string. there are two possible problems.
-          // 1. len can be 1:7 in this case we know the max string size of the
-          // variable is less than 8 bit long. still the field to read is 8 bit
-          // long.
-          // 2. the string is spread across different internal strings. in this
-          // case we know the max size, still have to read each 8bit field.
-          // maybe the max size can be used to have a second opinion wheather
-          // or not a field contains a numeric or character. Following fields
-          // have len -1.
-
-          if (len==-1 || (len !=0 && len !=8) )
-            len = 8;
-
-          std::string val_s (len, '\0');
-          val_s = readstring(val_s, sav);
-          start.append( val_s );
-
-
-          if (res_i == res_kk-1) {
-
-            Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = start;
-
-            if (debug)
-              Rcpp::Rcout << start << std::endl;
-
-            // reset
-            start = "";
-            res_i = 0;
-          } else {
-            ++res_i;
-          }
-
-
-          break;
-        }
-
-        }
-
-          break;
-        }
-
-        case 254:
-        {
-          switch(type)
-        {
-
-        case 0:
-        {
-          // --kk_i;
-          res_i = 0;
-          break;
-        }
-
-        default:
-        {
-          // 254 indicates that string chunks read before should be
-          // interpreted as a single string.
-
-          if (res_i == res_kk-1) {
-
-          Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = start;
-
-          if (debug)
-            Rcpp::Rcout << start << std::endl;
-
-          // reset start
-          start = "";
-          res_i = 0;
         } else {
-          start.append("        ");
-          ++res_i;
-        }
 
-        break;
+          size_t const bytes = static_cast<size_t>(cols.pieces[k]) * 8;
+
+          if (!src.ensure(bytes))
+            return nn;
+
+          SET_STRING_ELT(cols.col[k], nn,
+                         make_cell(reinterpret_cast<const char*>(src.data()),
+                                   bytes, static_cast<size_t>(cols.width[k]),
+                                   cols.keep[k], rec, replaced));
+          src.skip(bytes);
         }
-        }
+      }
+    }
+
+    return nn;
+  }
+
+  // compressed. The command bytes of eight values are followed by the values
+  // that are not stored in a command byte
+  uint8_t ops[8];
+  int32_t opi = 8;
+  bool eof = false;
+
+  // the next command, -1 at the end of the data. Padding is skipped
+  auto next_op = [&]() -> int32_t {
+    for (;;) {
+      if (opi == 8) {
+        if (!src.ensure(8))
+          return -1;
+        memcpy(ops, src.data(), 8);
+        src.skip(8);
+        opi = 0;
+      }
+      int32_t const op = ops[opi++];
+      if (op != 0)
+        return op;
+    }
+  };
+
+  while (nn < nmax && !eof) {
+
+    int32_t k = 0;
+
+    for (; k < kv; ++k) {
+
+      if (cols.width[k] == 0) {
+
+        int32_t const op = next_op();
+
+        if (op < 0 || op == 252) {
+          eof = true;
           break;
         }
 
-        case 255:
-        {
-          // 255 is a missing value in spss files.
-          //
-          switch(type)
-        {
+        double val = NA_REAL;
 
-        case 0:
-        {
-          // Rcout << NA_REAL << std::endl;
-          REAL(VECTOR_ELT(df,kk))[nn] = NA_REAL;
-          break;
-        }
-        default:
-        {
-          Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = NA_STRING;
-          break;
-        }
-          break;
-        }
-
-        }
-        }
-
-
-
-        // variable is read
-        if (res_i == 0)
-          ++kk;
-
-        // Rprintf("kk : %d\n", kk);
-
-
-        // Update kk iterator. If kk is k, update nn to start in next row.
-        if (kk == kv) {
-          ++nn;
-
-          // if (debug)
-          //   Rprintf("nn : %d - n: %d\n", nn, n);
-
-          // Rprintf("nn: %d", nn);
-          // some files are not ended with 252, ensure that no out of bounds
-          // error occures.
-          if (nn == n) {
+        if (op <= 251) {
+          if (!(op < cols.lowest || op > cols.highest))
+            val = op - cols.bias;
+        } else if (op == 253) {
+          if (!src.ensure(8)) {
             eof = true;
+            break;
+          }
+          memcpy(&val, src.data(), 8);
+          src.skip(8);
+          if (swapit)
+            val = swap_endian(val);
+          if (val < cols.lowest || val > cols.highest || val == -DBL_MAX)
+            val = NA_REAL;
+        }
 
-            if (debug)
-              Rcpp::Rcout << "stop: eof" << std::endl;
+        if (fill)
+          REAL(cols.col[k])[nn] = val;
+
+      } else {
+
+        size_t const np = static_cast<size_t>(cols.pieces[k]);
+        sbuf.resize(np * 8);
+        bool na = false;
+
+        for (size_t p = 0; p < np; ++p) {
+
+          int32_t const op = next_op();
+
+          if (op < 0 || op == 252) {
+            eof = true;
+            break;
           }
 
-          // reset k and res_kk
-          kk = 0;
-          kk_i = 0;
+          if (op == 254) {
+            memset(&sbuf[p * 8], ' ', 8);
+          } else if (op == 255) {
+            na = true;
+            break;
+          } else {
+            // 253, the values 1 to 251 are not expected for strings
+            if (!src.ensure(8)) {
+              eof = true;
+              break;
+            }
+            memcpy(&sbuf[p * 8], src.data(), 8);
+            src.skip(8);
+          }
         }
 
         if (eof)
           break;
 
+        if (fill)
+          SET_STRING_ELT(cols.col[k], nn,
+                         na ? NA_STRING :
+                         make_cell(sbuf.data(), sbuf.size(),
+                                   static_cast<size_t>(cols.width[k]),
+                                   cols.keep[k], rec, replaced));
       }
-
     }
 
+    if (k == kv)
+      ++nn;
   }
 
-  if (cflag == 0) {
-
-    kk = 0;
-
-    for (int64_t ii = 0; ii < n*kv; ++ii) {
-
-      int32_t const type = vtyp[kk];
-      switch(type)
-      {
-
-      case 0:
-      {
-        val_d = readbin(val_d, sav, swapit);
-
-        // Not sure why, but -DBL_MAX is a missing in some sav-files
-        if (val_d < lowest || val_d > highest || val_d == -DBL_MAX)
-          val_d = NA_REAL;
-
-        REAL(VECTOR_ELT(df,kk))[nn] = val_d;
-        break;
-      }
-
-      default:
-      {
-
-        double len = type;
-
-        len = ceil(len/8) * 8;
-
-        std::string val_s ((int32_t)len, '\0');
-        val_s = readstring(val_s, sav);
-
-        // shorten the string to the actual size reported by SPSS
-        val_s.erase(type, std::string::npos);
-
-        // Rcpp::Rcout << val_s << std::endl;
-        Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = val_s;
-
-        break;
-      }
-
-      }
-
-      ++kk;
-
-      if (kk == kv) {
-        ++nn;
-        kk = 0;
-      }
-
-    }
-  }
-
-  return(df);
+  return nn;
 }

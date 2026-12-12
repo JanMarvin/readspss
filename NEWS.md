@@ -1,11 +1,37 @@
 # readspss 0.21
 
+## New features
+
+* Text is now returned as UTF-8 in every session. Conversion is done by an
+  own recoder with tables for the common single byte encodings, `iconv()`
+  is only used for multi byte encodings. Strings with bytes that are not
+  valid in the file's encoding are replaced and reported in a warning.
+
+* The encoding of a file is taken from the character code in the header
+  and from the encoding record, whichever is more specific. Files with
+  character codes 1255 and 949 and files declaring character code 2 with
+  a UTF-8 encoding record are now read correctly. Characters cut in the
+  middle by SPSS at a field's width are dropped.
+
+* `read.sav()` is much faster. Data is read through a buffered reader and
+  written straight into the result, compressed zsav files are inflated
+  block by block and no longer go through a temporary file.
+
 ## Bug fixes
+
+* Numeric values stored as eight spaces in a compressed file are now read
+  as `NA`. They used to contain arbitrary values.
 
 * `read.por()` now converts date and time variables for every variable, not
   only when the last variable carries a date format, and exposes the
   variable labels as the `var.label` attribute. Date and time formats of
   files written by older software are recognized.
+
+* `read.sav()` keeps leading spaces of variable labels, value labels and
+  string values of value labels. They used to be removed, so labels of a
+  file written by `write.sav()` could differ from the factor levels.
+  Value labels no longer end with a stray byte when the padding of the
+  label was not blank.
 
 * `read.sav()` no longer shifts variable labels. The attribute `var.label`
   only held the labels of variables that have one, so a variable without a

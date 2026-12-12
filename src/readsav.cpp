@@ -22,8 +22,8 @@
 #include <streambuf>
 
 #include "spss.h"
+#include "savenc.h"
 #include "read_sav_known_n.h"
-#include "read_sav_unknown_n.h"
 #include "read_sav_uncompress.h"
 
 //' Reads the binary SPSS file
@@ -72,6 +72,9 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (encStr.compare(empty) == 0)
       doenc = false;
 
+    // the encoding given by the user
+    std::string const userenc = canonical_encoding(encStr);
+
 
     std::string spss (8, '\0');
     spss = readstring(spss, sav);
@@ -110,8 +113,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     // trim additional whitespaces
     trim(datalabel);
-
-    if (doenc) datalabel = Riconv(datalabel, encStr);
 
     if (debug)
       Rcpp::Rcout << "Datalabel:" << datalabel << std::endl;
@@ -171,8 +172,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     filelabel = readstring(filelabel, sav);
 
     trim(filelabel);
-
-    if (doenc) filelabel = Riconv(filelabel, encStr);
 
 
     uint8_t lablen = 0;
@@ -310,7 +309,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           vallabel.resize(static_cast<size_t>(declaredlen));
 
           // trim additional whitespaces on the right
-          trim(vallabel);
+          rtrim(vallabel);
         }
 
         if (vtype > -1) // -1 is of no further useage
@@ -353,7 +352,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
               std::string mV (8, '\0');
               mV = readstring(mV, sav);
 
-              trim(mV);
+              rtrim(mV);
 
               missingV(0) = nmiss;
               missingV(i + 1) = mV;
@@ -413,8 +412,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
             // if its a double, do a memcpy, else trim whitespaces
             if (noNum) {
-              if (doenc) cV = Riconv(cV, encStr);
-              trim(cV);
+              rtrim(cV);
 
               // return something so that we can later create a factor
               if (cV.compare(empty) != 0)
@@ -429,15 +427,19 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
 
             lablen = readbin(lablen, sav, swapit);
+            size_t const declared = lablen;
 
             // +1 is whitespace caracter
             lablen = static_cast<uint8_t>((ceil((double)(lablen + 1) / 8) * 8) - 1);
 
             std::string lab (lablen, '\0');
             lab = readstring(lab, sav);
-            trim(lab);
 
-            if (doenc) lab = Riconv(lab, encStr);
+            // the padding is not always blank
+            if (lab.size() > declared)
+              lab.resize(declared);
+
+            rtrim(lab);
 
             label(i) = lab;
         }
@@ -551,21 +553,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           endian = readbin(endian, sav, swapit); // endianness
           charcode = readbin(charcode, sav, swapit); // charcode
 
-          // not forcefully userdefined or NA == ""
-          if (encStr.compare(empty) == 0 && !noenc) {
-            encStr = codepage(charcode);
-
-            if (encStr.compare(empty) == 0 && charcode != 0)
-              Rcpp::warning("Unknown character code %d. Strings are not converted.", charcode);
-
-            // if a codepage was found, recode else not
-            // do not encode if in matching encoding
-            if (encStr.compare(empty) != 0 && encStr.compare(ownEnc) != 0) {
-              doenc = true;
-              autoenc = true;
-            }
-          }
-
           break;
         }
 
@@ -669,13 +656,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         case 20:
         {
           encoding = readstringsize(data, sav, count);
-
-          if (!noenc && charcode == 2 &&
-              encoding.compare("windows-1252") == 0) {
-            encStr = "CP1252";
-            autoenc = true;
-            doenc = true;
-          }
 
           break;
         }
@@ -898,18 +878,93 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     longvarname.erase(std::remove(longvarname.begin(), longvarname.end(), '\0'),
                       longvarname.end());
 
-    // encStr should not be empty otherwise
-    // the iconv call would be useless
-    if (doenc && encStr.compare(empty) != 0) {
+    // The strings are converted to UTF-8. The encoding is the one given by the
+    // user, else the one named in the file, else the one of the character code.
+    std::string fileenc;
+    if (!noenc) {
+      if (!userenc.empty()) {
+        fileenc = userenc;
+      } else {
+        // a specific code page is used as it is. The codes 2 and 3 only say
+        // 7 and 8 bit ASCII, there the name of the encoding decides
+        std::string const named = canonical_encoding(encoding);
+        std::string const coded = charcode_encoding(charcode);
 
-      if (debug)
-        Rcpp::Rcout << "encoding" << std::endl;
+        if (charcode == 2 || charcode == 3 || charcode == 0)
+          fileenc = !named.empty() ? named : coded;
+        else
+          fileenc = !coded.empty() ? coded : named;
 
-      longstring  = Riconv(longstring, encStr);
-      longvarname = Riconv(longvarname, encStr);
-      varnames    = Riconv(varnames, encStr);
-      vallabels   = Riconv(vallabels, encStr);
+        if (fileenc.empty() && charcode != 0)
+          Rcpp::warning("Unknown character code %d. Strings are not converted.", charcode);
+      }
+    }
 
+    TextConverter conv(fileenc);
+
+    doenc = conv.active();
+    autoenc = doenc && userenc.empty();
+    encStr = fileenc;
+
+    if (doenc) {
+      datalabel = conv.text(datalabel);
+      filelabel = conv.text(filelabel);
+
+      varnames  = conv(varnames);
+      vallabels = conv(vallabels);
+
+      // the entries are NAME=value pairs. A short name can end in the middle
+      // of a character
+      std::string* const pairs[2] = {&longstring, &longvarname};
+
+      for (int32_t p = 0; p < 2; ++p) {
+        std::vector<std::string> entries = split(*pairs[p], "\t");
+        std::string joined;
+
+        for (size_t e = 0; e < entries.size(); ++e) {
+          size_t const eq = entries[e].find('=');
+
+          if (e > 0)
+            joined += "\t";
+
+          if (eq == std::string::npos)
+            joined += conv.text(entries[e]);
+          else
+            joined += conv.text(entries[e].substr(0, eq)) + "=" +
+              conv.text(entries[e].substr(eq + 1));
+        }
+
+        *pairs[p] = joined;
+      }
+
+      for (R_xlen_t i = 0; i < Label_list.size(); ++i) {
+        SEXP const el = Label_list[i];
+        Rcpp::CharacterVector nam =
+          Rcpp::as<Rcpp::CharacterVector>(Rf_getAttrib(el, R_NamesSymbol));
+        Rcpp::CharacterVector nnam = conv(nam);
+
+        if (TYPEOF(el) == STRSXP) {
+          Rcpp::CharacterVector nv = conv(Rcpp::CharacterVector(el));
+          nv.attr("names") = nnam;
+          Label_list[i] = nv;
+        } else {
+          Rf_setAttrib(el, R_NamesSymbol, nnam);
+        }
+      }
+
+      for (R_xlen_t i = 0; i < doc.size(); ++i)
+        doc[i] = conv(Rcpp::as<Rcpp::CharacterVector>(doc[i]));
+
+      for (R_xlen_t i = 0; i < longllist.size(); ++i) {
+        Rcpp::CharacterVector lv = Rcpp::as<Rcpp::CharacterVector>(longllist[i]);
+        Rcpp::CharacterVector ln = Rcpp::as<Rcpp::CharacterVector>(lv.attr("names"));
+        Rcpp::CharacterVector nv = conv(lv);
+        nv.attr("names") = conv(ln);
+        longllist[i] = nv;
+      }
+
+      for (R_xlen_t i = 0; i < longmlist.size(); ++i)
+        longmlist[i] = conv(Rcpp::as<Rcpp::CharacterVector>(longmlist[i]));
     }
 
     // split. could fail for some locales if encoding is suppressed
@@ -927,7 +982,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     // c++ vector to Rcpp Vector
     Rcpp::IntegerVector Vartype = Rcpp::wrap(vartype);
-    Rcpp::CharacterVector Varnames = Rcpp::wrap(varnames);
+    Rcpp::CharacterVector Varnames = utf8_vector(varnames, doenc);
 
 
     // select only numerics or the beginning of strings. This enables
@@ -955,35 +1010,96 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (kv == 0)
       Rcpp::stop("The file contains no variables.");
 
-    std::string sav_unc;
-    Rcpp::List df;
+    // 1 for the parts of a very long string that hold their trailing spaces, 2
+    // for its last part
+    std::vector<uint8_t> keep(static_cast<size_t>(kv), 0);
 
-    // the temporary file of a zsav is removed on errors as well
-    try {
+    {
+      std::vector<std::string> lentries = split(longstring, "\t");
+      std::vector<std::string> valid;
 
-    // prepare if zsav
-    if (is_zsav) {
-      // uncompress to tempfile and close open uncompressed zsav file
-      sav_unc = read_sav_uncompress(sav, swapit, debug);
-      sav.close();
+      for (size_t e = 0; e < lentries.size(); ++e) {
+        size_t const eq = lentries[e].find('=');
 
-      sav.open(sav_unc, std::ios::in | std::ios::binary);
-      if (!sav.is_open()) Rcpp::warning("could not open sav");
-      sav.seekg(0, std::ios_base::beg);
+        if (eq == std::string::npos) {
+          valid.push_back(lentries[e]);
+          continue;
+        }
+
+        std::string const lnam = lentries[e].substr(0, eq);
+        int64_t const lwidth = std::atoll(lentries[e].c_str() + eq + 1);
+        int64_t const nseg = (lwidth + 251) / 252;
+
+        int32_t pos = -1;
+        for (int32_t i = 0; i < kv; ++i) {
+          if (Rcpp::as<std::string>(vnam[i]) == lnam) {
+            pos = i;
+            break;
+          }
+        }
+
+        // the segments of a very long string are strings of 255 bytes, the last
+        // one holds the rest, which can be rounded up to a multiple of 8.
+        // Anything else is not a very long string.
+        bool ok = pos >= 0 && nseg > 1 && pos + nseg <= kv;
+
+        for (int64_t sg = 0; ok && sg < nseg; ++sg) {
+          int32_t const w = vtyp[static_cast<size_t>(pos + sg)];
+          if (sg < nseg - 1) {
+            ok = w == 255;
+          } else {
+            int32_t const rest = static_cast<int32_t>(lwidth - 252 * (nseg - 1));
+            ok = w >= rest && w <= (rest + 7) / 8 * 8;
+          }
+        }
+
+        if (!ok) {
+          Rcpp::warning("The very long string %s does not match the variables "
+                        "of the file. It is not joined.", lnam.c_str());
+          continue;
+        }
+
+        valid.push_back(lentries[e]);
+
+        for (int64_t sg = 0; sg < nseg - 1; ++sg)
+          keep[static_cast<size_t>(pos + sg)] = 1;
+
+        keep[static_cast<size_t>(pos + nseg - 1)] = 2;
+      }
+
+      lstr = valid;
     }
 
-    if (n < 0)
-      n = read_sav_unknown_n(sav, swapit, cflag, debug,
-                             kv, vtyp, res, vartype);
+    SavColumns cols;
+    cols.kv = kv;
+    cols.lowest = lowest;
+    cols.highest = highest;
+    cols.bias = bias;
+    for (int32_t i = 0; i < kv; ++i) {
+      cols.width.push_back(vtyp[i]);
+      cols.pieces.push_back(static_cast<int32_t>(res[i]));
+    }
+    cols.keep = keep;
+
+    Recoder rec = conv.recoder();
+    int64_t replaced = 0;
+
+    Rcpp::List df;
+
+    std::vector<ZBlock> zblocks;
+    if (is_zsav)
+      zblocks = read_sav_zblocks(sav, swapit, debug);
+
+    ByteSource src = is_zsav ? ByteSource(sav, zblocks) : ByteSource(sav);
+
+    if (n < 0) {
+      n = read_sav_rows(src, swapit, cflag, INT64_MAX, cols, rec, replaced);
+      src.rewind();
+    }
 
     // The data part needs at least one byte per value if compressed and
     // 8 bytes otherwise.
     if (n > 0) {
-      std::streampos const datastart = sav.tellg();
-      sav.seekg(0, std::ios_base::end);
-      int64_t const datalen = static_cast<int64_t>(sav.tellg() - datastart);
-      sav.seekg(datastart);
-
       double slots = 0.0;
       for (int32_t i = 0; i < kv; ++i)
         slots += (vtyp[i] == 0) ? 1.0 : res[i];
@@ -991,129 +1107,53 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       double const minbytes = (cflag == 1 || cflag == 2) ? 1.0 : 8.0;
 
       if (static_cast<double>(n) * slots * minbytes >
-          static_cast<double>(datalen))
+          static_cast<double>(src.total()))
         Rcpp::stop("The file contains less data than expected from the "
                      "number of cases (%d).", n);
     }
 
-    // 1. Create Rcpp::List
     df = Rcpp::List(kv);
     for (int32_t i = 0; i < kv; ++i)
     {
-      int32_t const type = vtyp[i];
-      switch(type)
-      {
-      case 0:
+      if (vtyp[i] == 0)
         SET_VECTOR_ELT(df, i, Rcpp::NumericVector(Rcpp::no_init(n)));
-        break;
-
-      default:
+      else
         SET_VECTOR_ELT(df, i, Rcpp::CharacterVector(Rcpp::no_init(n)));
-      break;
-      }
+      cols.col.push_back(VECTOR_ELT(df, i));
     }
 
-    if (n > 0)
-      df = read_sav_known_n(df, sav, swapit, static_cast<uint8_t>(cflag), debug,
-                            n, kv, vtyp, res, vartype, lowest, highest, bias);
-
-    } catch (...) {
-      sav.close();
-      if (is_zsav && !sav_unc.empty())
-        std::remove(sav_unc.c_str());
-      throw;
-    }
-
-    // close file
-    sav.close();
-
-    if (is_zsav) {
-      // remove tempfile
-      std::remove(sav_unc.c_str());
-    }
-
-    // bytes of a string beyond its declared width are padding. Segments of
-    // very long strings are padded as well, but the padding is removed after
-    // the segments were merged.
     if (n > 0) {
+      int64_t const got = read_sav_rows(src, swapit, cflag, n, cols, rec, replaced);
 
-      std::vector<bool> is_segment(static_cast<size_t>(kv), false);
-
-      std::vector<std::string> lentries = split(longstring, "\t");
-
-      for (size_t e = 0; e < lentries.size(); ++e) {
-        size_t const eq = lentries[e].find('=');
-
-        if (eq == std::string::npos)
-          continue;
-
-        std::string const lnam = lentries[e].substr(0, eq);
-        int64_t const lwidth = std::atoll(lentries[e].c_str() + eq + 1);
-        int64_t const nseg = (lwidth + 251) / 252;
+      if (got < n) {
+        Rcpp::warning("The file contains %d of %d cases.", got, n);
 
         for (int32_t i = 0; i < kv; ++i) {
-          if (Rcpp::as<std::string>(vnam[i]) != lnam)
-            continue;
-
-          for (int64_t sg = 0; sg < nseg - 1 && i + sg < kv; ++sg)
-            is_segment[static_cast<size_t>(i + sg)] = true;
-
-          break;
-        }
-      }
-
-      for (int32_t i = 0; i < kv; ++i)
-      {
-        int32_t const type = vtyp[i];
-
-        if (type > 0) {
-          Rcpp::CharacterVector col = Rcpp::as<Rcpp::CharacterVector>(df[i]);
-          size_t const width = static_cast<size_t>(type);
-
-          for (R_xlen_t j = 0; j < col.size(); ++j) {
-            if (col[j] == NA_STRING)
-              continue;
-
-            R_xlen_t const len = LENGTH(STRING_ELT(col, j));
-            bool const keep = is_segment[static_cast<size_t>(i)];
-
-            // trailing spaces are padding, leading spaces are data
-            if (static_cast<size_t>(len) > width ||
-                (!keep && len > 0 &&
-                 std::isspace(static_cast<unsigned char>(
-                   CHAR(STRING_ELT(col, j))[len - 1])))) {
-              std::string cell = Rcpp::as<std::string>(col[j]);
-              if (cell.size() > width)
-                cell.resize(width);
-              if (!keep)
-                rtrim(cell);
-              col[j] = cell;
-            }
+          for (int64_t r = got; r < n; ++r) {
+            if (vtyp[i] == 0)
+              REAL(cols.col[static_cast<size_t>(i)])[r] = NA_REAL;
+            else
+              SET_STRING_ELT(cols.col[static_cast<size_t>(i)], r, NA_STRING);
           }
         }
       }
     }
 
-    // encode full Character vector
-    if (doenc && n > 0) {
-      for (int32_t i = 0; i < kv; ++i)
-      {
-        int32_t const type = vtyp[i];
+    // close file
+    sav.close();
 
-        // read and convert
-        if (type > 0) {
-          Rcpp::Environment base("package:base");
-          Rcpp::Function iconv(base.get("iconv"));
+    replaced += conv.replaced;
+    if (replaced > 0)
+      Rcpp::warning("%d strings contained bytes not valid in %s, these were replaced.",
+                    static_cast<int>(replaced), fileenc.c_str());
 
-          Rcpp::CharacterVector tmp = Rcpp::as<Rcpp::CharacterVector>(df[i]);
-          tmp = iconv(tmp, Rcpp::Named("from", encStr), Rcpp::Named("to",""));
-
-          SET_VECTOR_ELT(df, i, tmp);
-        }
-
+    // encodings without a table are converted by R
+    if (conv.by_iconv() && n > 0) {
+      for (int32_t i = 0; i < kv; ++i) {
+        if (vtyp[i] > 0)
+          SET_VECTOR_ELT(df, i, conv(Rcpp::CharacterVector(VECTOR_ELT(df, i))));
       }
     }
-
 
     // 3. Create a data.frame
     R_xlen_t nrows = Rf_length(df[0]);
@@ -1129,11 +1169,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     sav.close();
 
 
-    df.attr("datalabel") = datalabel;
+    df.attr("datalabel") = utf8_scalar(datalabel, doenc);
     df.attr("datestamp") = datestamp;
     df.attr("timestamp") = timestamp;
-    df.attr("filelabel") = filelabel;
-    df.attr("vallabels") = vallabels;
+    df.attr("filelabel") = utf8_scalar(filelabel, doenc);
+    df.attr("vallabels") = utf8_vector(vallabels, doenc);
     df.attr("varnames") = Varnames;
     df.attr("vartypes") = Vartype;
     df.attr("vtype") = vtyp;
@@ -1142,8 +1182,8 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     df.attr("missings") = missings;
     df.attr("label") = Label_list;
     df.attr("haslabel") = haslabel;
-    df.attr("longstring") = lstr;
-    df.attr("longvarname") = lvname;
+    df.attr("longstring") = utf8_vector(lstr, doenc);
+    df.attr("longvarname") = utf8_vector(lvname, doenc);
     df.attr("longmissing") = longmlist;
     df.attr("longlabel") = longllist;
     df.attr("cflag") = cflag;

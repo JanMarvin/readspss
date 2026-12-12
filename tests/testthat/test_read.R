@@ -33,7 +33,8 @@ df_r <- read.sav(df, convert.factors = FALSE, use.missings = FALSE,
 suppressWarnings(# caused by foreign
   df_f <- foreign::read.spss(df, to.data.frame = TRUE, use.value.labels = FALSE,
                              use.missings = FALSE, stringsAsFactors = FALSE,
-                             trim_values = TRUE, trim.factor.names = TRUE)
+                             trim_values = TRUE, trim.factor.names = TRUE,
+                             reencode = FALSE)
 )
 
 
@@ -46,6 +47,7 @@ chars <- sapply(df_f, is.character)
 chars <- names(chars)[chars]
 
 for (char in chars) {
+  Encoding(df_f[[char]]) <- "UTF-8"
   df_f[[char]] <- trimws(df_f[[char]])
 }
 
@@ -54,6 +56,131 @@ test_that("testdata", {
   expect_true(all.equal(df_r, df_f, check.attributes = FALSE))
 })
 
+
+test_that("very long string entries that do not match the variables are not joined", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(aaaa = c("a", "b"), bbbb = c("c", "d"), cccc = c("e", "f"),
+                   long = c(strrep("x", 300), strrep("y", 600)),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  # declare the very long string for the first variable
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  pat <- charToRaw("LONG=00600")
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + seq_along(pat) - 1L] == pat), NA)]
+  expect_length(pos, 1L)
+  raw[pos + 0:3] <- charToRaw("AAAA")
+  writeBin(raw, tmp)
+
+  expect_warning(res <- read_sav(tmp), "does not match")
+  expect_equal(res$aaaa, dd$aaaa)
+  expect_equal(res$bbbb, dd$bbbb)
+  expect_equal(res$cccc, dd$cccc)
+})
+
+test_that("character codes of a file select the encoding", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(id = 1:3, s = c("abc", "def", "ghi"), stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  # record of subtype 3, the character code is its eighth value
+  pat <- as.raw(c(7, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:15] == pat), NA)]
+  expect_length(pos, 1L)
+  at <- pos + 16L + 7L * 4L
+
+  codes <- c(2L, 3L, 4L, 932L, 437L, 850L, 852L, 857L, 862L, 866L, 874L, 936L,
+             949L, 950L, 1250:1258, 10000L, 20127L, 28591:28599, 28603L,
+             28605L, 65001L)
+
+  for (cc in codes) {
+    raw2 <- raw
+    raw2[at + 0:3] <- writeBin(cc, raw(), endian = "little")
+    writeBin(raw2, tmp)
+    res <- expect_no_warning(read_sav(tmp))
+    expect_equal(res$s, dd$s, info = cc)
+  }
+})
+
+test_that("files with an unknown number of rows are counted", {
+  dd <- data.frame(id = as.numeric(1:5), s = c("a", "b", "c", "d", "e"),
+                   stringsAsFactors = FALSE)
+
+  for (type in c("none", "byte", "zsav")) {
+    tmp <- tempfile(fileext = if (type == "zsav") ".zsav" else ".sav")
+
+    write_sav(dd, tmp, compress = type != "none", is_zsav = type == "zsav")
+
+    con <- file(tmp, "rb")
+    raw <- readBin(con, "raw", file.size(tmp))
+    close(con)
+
+    # number of cases in the header
+    raw[81:84] <- writeBin(-1L, raw(), endian = "little")
+    writeBin(raw, tmp)
+
+    res <- read_sav(tmp)
+    expect_equal(res$id, dd$id, info = type)
+    expect_equal(res$s, dd$s, info = type)
+
+    unlink(tmp)
+  }
+})
+
+test_that("value labels of long strings are read", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(id = 1:3, ls = c("abcdefghijkl", "mnopqrstuvwx", "abcdefghijkl"),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  pat <- as.raw(c(0xe7, 3, 0, 0, 0, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:7] == pat), NA)]
+
+  int32 <- function(x) writeBin(as.integer(x), raw(), endian = "little")
+  body <- c(int32(2), charToRaw("LS"), int32(12), int32(2),
+            int32(12), charToRaw("abcdefghijkl"), int32(5), charToRaw("first"),
+            int32(12), charToRaw("mnopqrstuvwx"), int32(6), charToRaw("second"))
+  rec <- c(int32(7), int32(21), int32(1), int32(length(body)), body)
+
+  writeBin(c(raw[seq_len(pos[1] - 1L)], rec, raw[pos[1]:length(raw)]), tmp)
+
+  res <- read_sav(tmp)
+  expect_equal(levels(res$ls), c("first", "second"))
+  expect_equal(as.character(res$ls), c("first", "second", "first"))
+})
+
+test_that("leading spaces of labels are kept", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  lv <- c("  a", " b", "c")
+  dd <- data.frame(f = factor(lv, levels = lv))
+  write_sav(dd, tmp, label = "  a label")
+
+  res <- read_sav(tmp)
+  expect_equal(levels(res$f), lv)
+  expect_equal(attr(res, "var.label"), "  a label")
+})
 
 # pspp testfiles ###############################################################
 

@@ -19,12 +19,12 @@
 
 #include <fstream>
 #include <string>
-#include <zlib.h>
 
 #include "spss.h"
+#include "bytesource.h"
 
-std::string read_sav_uncompress (std::fstream& sav,
-                                 const bool swapit, bool debug) {
+std::vector<ZBlock> read_sav_zblocks (std::fstream& sav,
+                                       const bool swapit, bool debug) {
   uint64_t zhead_ofs = 0, ztail_ofs = 0, ztail_len = 0;
 
   int64_t bias = 0;
@@ -62,11 +62,12 @@ std::string read_sav_uncompress (std::fstream& sav,
       n_blocks > (filesize - static_cast<int64_t>(sav.tellg())) / 24)
     Rcpp::stop("Invalid zlib block header.");
 
-  std::vector<int64_t> u_ofs(n_blocks), c_ofs(n_blocks);
-  std::vector<int32_t> u_size(n_blocks), c_size(n_blocks);
+  size_t const nb = static_cast<size_t>(n_blocks);
+  std::vector<int64_t> u_ofs(nb), c_ofs(nb);
+  std::vector<int32_t> u_size(nb), c_size(nb);
 
 
-  for (int32_t i = 0; i < n_blocks; ++i) {
+  for (size_t i = 0; i < nb; ++i) {
     // read uncompr and compr ofset and size
     u_ofs[i]   = readbin(uncompr_ofs, sav, swapit);
     c_ofs[i]     = readbin(compr_ofs, sav, swapit);
@@ -76,16 +77,19 @@ std::string read_sav_uncompress (std::fstream& sav,
     if (c_ofs[i] < 0 || c_size[i] < 0 || u_size[i] < 0 ||
         u_size[i] > block_size || c_ofs[i] > filesize ||
         c_size[i] > filesize - c_ofs[i])
-      Rcpp::stop("Invalid zlib block %d.", i);
+      Rcpp::stop("Invalid zlib block %d.", static_cast<int>(i));
 
+    // #nocov start
     if(debug) {
       Rcpp::Rcout << "uofs " << u_ofs[i] << std::endl;
       Rcpp::Rcout << "cofs " << c_ofs[i] << std::endl;
       Rcpp::Rcout << "usize " << u_size[i] << std::endl;
       Rcpp::Rcout << "csize " << c_size[i] << std::endl;
     }
+    // #nocov end
   }
 
+  // #nocov start
   if(debug) {
     Rcpp::Rcout << "zhead_ofs " << zhead_ofs <<
       "\nztail_ofs " << ztail_ofs <<
@@ -96,57 +100,15 @@ std::string read_sav_uncompress (std::fstream& sav,
                 "\nn_blocks " << n_blocks <<
                   std::endl;
   }
+  // #nocov end
 
 
-  // write to temporary file in the temporary directory of the R session
-  Rcpp::Function tempfile("tempfile");
-  const std::string tempstr = Rcpp::as<std::string>(
-    tempfile("readspss_unc_", Rcpp::Named("fileext", ".tmp")));
-
-  std::fstream outfile (tempstr, std::ios::out | std::ios::binary);
-  if (outfile) {
-
-    // the temporary file is removed on errors
-    try {
-
-    for (int32_t i = 0; i < n_blocks; ++i) {
-      // seek to compr ofset
-      sav.seekg(c_ofs[i], std::ios_base::beg);
-
-      // Bytef is unsigned char *
-      std::vector<unsigned char>   compr_block(c_size[i], 0);
-      std::vector<unsigned char> uncompr_block(u_size[i], 0);
-
-      // read the complete compr data part
-      if (c_size[i] > 0 && !sav.read((char*)compr_block.data(), c_size[i]))
-        Rcpp::stop("zlib block could not be read.");
-
-      int32_t status = 0;
-      uLong uncompr_block_len = u_size[i];
-      uLong compr_block_len = c_size[i];
-
-      // uncompress should be 0
-      status = uncompress(uncompr_block.data(), &uncompr_block_len,
-                          compr_block.data(), compr_block_len);
-
-      if (status != 0) Rcpp::stop("uncompress failed.");
-
-      if (uncompr_block_len > 0)
-        outfile.write((char *)(uncompr_block.data()),
-                      static_cast<std::streamsize>(uncompr_block_len));
-    }
-
-    } catch (...) {
-      outfile.close();
-      std::remove(tempstr.c_str());
-      throw;
-    }
-
-    if (debug) Rcpp::Rcout << tempstr.c_str() << std::endl;
-    outfile.close();
-  } else {
-    Rcpp::stop("outfile could not be opend");
+  std::vector<ZBlock> blocks(nb);
+  for (size_t i = 0; i < nb; ++i) {
+    blocks[i].c_ofs = c_ofs[i];
+    blocks[i].c_size = c_size[i];
+    blocks[i].u_size = u_size[i];
   }
 
-  return tempstr;
+  return blocks;
 }

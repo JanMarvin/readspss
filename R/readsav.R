@@ -1,30 +1,32 @@
-#' read.sav
+#' read_sav
 #'
-#' Function to read a SPSS sav file into a data.frame().
+#' Function to read a SPSS sav file into a data.frame(). `read.sav()` is the
+#' older name of `read_sav()` with the older dotted names of the arguments. It
+#' is kept so that existing code keeps working.
 #'@param file _string_ a sav-file to import. can be a file on a computer
 #' or an url. in this case the file will be downloaded and read before it is
 #' used.
-#'@param convert.factors _logical_ if true numeric or character variables
+#'@param convert_factors _logical_ if true numeric or character variables
 #' will be converted into a factor in R.
-#'@param generate.factors _logical_ function to convert variables with
+#'@param generate_factors _logical_ function to convert variables with
 #' partial labels into factors. e.g. 1 - low and 5 - high are provided, labels
 #' 2, 3 and 4 will be created. especially useful in combination with
-#' `use.missings=TRUE`.
+#' `use_missings=TRUE`.
 #'@param encoding _logical_ shall values be converted? If true, read.sav
 #' will try the charcode stored inside the sav-file. If this value is 2 or not
-#' available, fromEncoding can be used to change encoding.
-#'@param fromEncoding _character._ encoding of the imported file. This
+#' available, from_encoding can be used to change encoding.
+#'@param from_encoding _character._ encoding of the imported file. This
 #' information is stored inside the sav-file, but is currently unused. Still
 #' this option can be used to define the initial encoding by hand.
-#'@param use.missings _logical_ should missing values be converted.
+#'@param use_missings _logical_ should missing values be converted.
 #' Defaults to TRUE.
 #' @param debug _logical_ provides additional debug information. Most
 #' likely not useful to any user.
 #'@param override _logical_. The filename provided in `file` is
 #' checked for the ending sav. If the file ending is different, nothing is read.
 #' This option can be used to override this behavior.
-#'@param convert.dates _logical_. Should dates be converted on the fly?
-#'@param add.rownames _logical._ If `TRUE`, the first column will be
+#'@param convert_dates _logical_. Should dates be converted on the fly?
+#'@param add_rownames _logical._ If `TRUE`, the first column will be
 #'  used as rownames. Variable will be dropped afterwards.
 #'@param pass _character_. If encrypted sav should be imported, this is a
 #' maximum of ten character encryption key.
@@ -38,7 +40,7 @@
 #'
 #'@examples
 #' fl <- system.file("extdata", "electric.sav", package = "readspss")
-#' dd <- read.sav(fl)
+#' dd <- read_sav(fl)
 #'
 #'@return `readspss` returns a data.frame with additional attributes
 #'
@@ -52,7 +54,7 @@
 #' * _vtype_ SPSS type 0 is usually a numeric/integer
 #' * _disppar_ matrix of display parameters if available
 #' * _missings_ a list containing information about the missing variables. if
-#' `use.missings=TRUE` this Information will be used to generate missings.
+#' `use_missings=TRUE` this Information will be used to generate missings.
 #' * _haslabel_ list of variables that contain labels
 #' * _longstring_ character vector of long strings if any in file
 #' * _longmissing_ character vector of missings in longstrings if any
@@ -88,10 +90,10 @@
 #' @importFrom stats na.omit
 #' @importFrom utils download.file localeToCharset
 #' @export
-read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
-                     encoding = TRUE, fromEncoding = NULL, use.missings = TRUE,
-                     debug = FALSE, override = FALSE, convert.dates = TRUE,
-                     add.rownames = FALSE, pass) {
+read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
+                     encoding = TRUE, from_encoding = NULL, use_missings = TRUE,
+                     debug = FALSE, override = FALSE, convert_dates = TRUE,
+                     add_rownames = FALSE, pass) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -118,8 +120,8 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   encStr <- ""
   ownEnc <- localeToCharset(locale = Sys.getlocale("LC_CTYPE"))[1]
 
-  if (!is.null(fromEncoding)) {
-    encStr <- fromEncoding
+  if (!is.null(from_encoding)) {
+    encStr <- from_encoding
   }
 
   if (encoding == FALSE)
@@ -147,7 +149,6 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   attr(data, "res") <- NULL
 
   encStr     <- attribs$encStr
-  autoenc    <- attribs$autoenc
   label      <- attribs$label
   val.labels <- attribs$vallabels
   varmat     <- do.call("rbind", attribs$varmat)
@@ -158,11 +159,11 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
     disppar <- NULL
   }
   if (NROW(data) == 0)
-    use.missings <- FALSE
+    use_missings <- FALSE
 
   # convert NAs by missing information provided by SPSS.
   # these are just different missing values in Stata and NA in R.
-  if (use.missings) {
+  if (use_missings) {
     if (!identical(attribs$missings, list())) {
 
       mvtab <- attribs$missings
@@ -228,17 +229,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   labnames <- attribs$haslabel
   varnames <- attribs$varnames
 
-  # if autoenc labels were not encoded during readsav() so encode now
-  if (encoding && autoenc) {
-
-    # label
-    for (i in seq_along(label))
-      names(label[[i]]) <- read.encoding(names(label[[i]]),
-                                         fromEncoding = encStr,
-                                         encoding = ownEnc)
-  }
-
-  if (convert.factors) {
+  if (convert_factors) {
     # vnames <- names(data)
     for (i in seq_along(label)) {
 
@@ -269,7 +260,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
           # else generate labels from codes
         } else {
-          if (generate.factors) {
+          if (generate_factors) {
 
             names(varunique) <- as.character(varunique)
 
@@ -288,7 +279,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
             warning(
               paste(
                 names(data)[i], "Missing factor labels - no labels assigned.
-                Set option generate.factors=T to generate labels."
+                Set option generate_factors=T to generate labels."
               )
             )
           }
@@ -297,7 +288,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
     }
   }
 
-  if (convert.dates) {
+  if (convert_dates) {
 
     nams   <- names(data)
     isdate <- varmat[, 6] %in% c(20, 23, 24, 28, 29, 30, 38, 39)
@@ -365,9 +356,26 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
       if (!all(vapply(data[pos], is.character, NA)))
         next
 
-      data[[p]] <- sub("[ \t\r\n]+$", "",
-                       do.call(paste0, unname(as.list(data[pos]))),
-                       useBytes = TRUE)
+      merged <- do.call(paste0, unname(as.list(data[pos])))
+      isutf8 <- any(Encoding(merged) == "UTF-8")
+
+      merged <- sub("[ \t\r\n]+$", "", merged, useBytes = TRUE)
+
+      if (isutf8) {
+        Encoding(merged) <- "UTF-8"
+
+        # the parts are cut at a number of bytes, so characters can be split.
+        # Only bytes still invalid after joining the parts are replaced
+        bad <- !is.na(merged) & !validUTF8(merged)
+
+        if (any(bad)) {
+          merged[bad] <- iconv(merged[bad], "UTF-8", "UTF-8", sub = "\ufffd")
+          warning(sum(bad), " strings contained bytes not valid in UTF-8, ",
+                  "these were replaced.")
+        }
+      }
+
+      data[[p]] <- merged
 
       data   <- data[-pos[-1]]
       nams   <- nams[-pos[-1]]
@@ -420,9 +428,9 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   }
 
   # again here, because longvarnames has been set and longmissing refers to
-  # longvarnames. previous use.missings refered to varmat using default
+  # longvarnames. previous use_missings refered to varmat using default
   # varnames
-  if (use.missings) {
+  if (use_missings) {
 
     longmiss <- attribs$longmissing
 
@@ -450,7 +458,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
   longlabel <- attribs$longlabel
 
-  if (convert.factors && !identical(longlabel, list())) {
+  if (convert_factors && !identical(longlabel, list())) {
 
     longlabnames  <- names(longlabel)
 
@@ -482,7 +490,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
         # else generate labels from codes
       } else {
-        if (generate.factors) {
+        if (generate_factors) {
 
           names(varunique) <- as.character(varunique)
 
@@ -495,7 +503,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
           warning(
             paste(
               names(data)[i], "Missing factor labels - no labels assigned.
-              Set option generate.factors=T to generate labels."
+              Set option generate_factors=T to generate labels."
             )
           )
         }
@@ -527,7 +535,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   attr(data, "doenc")     <- attribs$doenc
 
 
-  if (add.rownames) {
+  if (add_rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
   }
@@ -535,4 +543,20 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   # return
   data
 
+}
+
+#' @param convert.factors,generate.factors,fromEncoding,use.missings,convert.dates,add.rownames
+#' the older names of `convert_factors`, `generate_factors`, `from_encoding`,
+#' `use_missings`, `convert_dates` and `add_rownames`, used by `read.sav()`
+#' @rdname read_sav
+#' @export
+read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
+                     encoding = TRUE, fromEncoding = NULL, use.missings = TRUE,
+                     debug = FALSE, override = FALSE, convert.dates = TRUE,
+                     add.rownames = FALSE, pass) {
+  read_sav(file, convert_factors = convert.factors,
+           generate_factors = generate.factors, encoding = encoding,
+           from_encoding = fromEncoding, use_missings = use.missings,
+           debug = debug, override = override, convert_dates = convert.dates,
+           add_rownames = add.rownames, pass = pass)
 }
