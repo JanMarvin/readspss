@@ -2,6 +2,11 @@
 
 ## Bug fixes
 
+* `read.sav()` can now read files in which the dictionary has no continuation
+  records for string variables wider than 8 bytes, as written by IBM SPSS
+  Modeler. These files used to be read with no rows or failed with a binary
+  read error (ReadStat issue #319).
+
 * `write.por()` no longer fails on negative numbers. The sign was
   dropped before the number was encoded, which produced an unreadable
   value and on some platforms crashed the session (#36). Files also

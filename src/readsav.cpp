@@ -763,6 +763,45 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (debug)
       Rcpp::Rcout << "-- end of header" << std::endl;
 
+    // A string variable wider than 8 bytes is followed by one continuation
+    // record (type -1) for each additional 8 byte slot. Some writers omit
+    // these records, but the data part still contains one slot per
+    // continuation record. Add the missing ones, so that the data readers can
+    // look up the type of every slot.
+    {
+      std::vector<int32_t> vartype_full;
+      std::vector<std::string> varnames_full;
+
+      size_t const nrec = vartype.size();
+
+      for (size_t i = 0; i < nrec; ++i) {
+
+        vartype_full.push_back(vartype[i]);
+        varnames_full.push_back(varnames[i]);
+
+        if (vartype[i] <= 8)
+          continue;
+
+        size_t const nslots = static_cast<size_t>((vartype[i] + 7) / 8 - 1);
+        size_t have = 0;
+
+        while (have < nslots && i + 1 < nrec && vartype[i + 1] == -1) {
+          ++i;
+          ++have;
+          vartype_full.push_back(vartype[i]);
+          varnames_full.push_back(varnames[i]);
+        }
+
+        for (; have < nslots; ++have) {
+          vartype_full.push_back(-1);
+          varnames_full.push_back("");
+        }
+      }
+
+      vartype  = vartype_full;
+      varnames = varnames_full;
+    }
+
     // encStr should not be empty otherwise
     // the iconv call would be useless
     if (doenc && encStr.compare(empty) != 0) {

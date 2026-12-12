@@ -110,6 +110,7 @@ int64_t read_sav_unknown_n (std::fstream& sav,
 
         case 0:
         {
+          --kk_i;
           --kk;
           break;
           // ignored
