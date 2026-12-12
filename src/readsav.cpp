@@ -44,6 +44,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
   sav.open(filePath, std::ios::in | std::ios::binary);
   if (sav.is_open()) {
 
+    // file size, used to check sizes and counts read from the file
+    sav.seekg(0, std::ios_base::end);
+    int64_t const filesize = static_cast<int64_t>(sav.tellg());
+    sav.seekg(0, std::ios_base::beg);
+
     bool is_spss = false, is_sav = false, is_zsav = false,
       ml_sav = false, ml_zsav = false,
       swapit = false, autoenc = false;
@@ -142,7 +147,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       Rcpp::Rcout << "N: " << n << std::endl;
 
     int32_t bias = 0; double biasd = 0; // 100: compression bias
-    bias = static_cast<int32_t>(readbin(biasd, sav, swapit));
+    biasd = readbin(biasd, sav, swapit);
+    if (!(biasd > -1e9 && biasd < 1e9))
+      Rcpp::stop("Invalid compression bias in file header.");
+    bias = static_cast<int32_t>(biasd);
+
+    if (cflag < 0 || cflag > 2)
+      Rcpp::warning("Unknown compression flag %d.", cflag);
 
     if (cflag == 1 && bias != 100)
       Rcpp::warning("Cflag = 1. Found bias = %d. Using this. Expected 100.",
@@ -223,6 +234,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         vlflag = readbin(vlflag, sav, swapit);    // Label flag
         nmiss  = readbin(nmiss, sav, swapit);
 
+        if (vtype < -1 || vtype > 255)
+          Rcpp::stop("Invalid variable type %d in variable record.", vtype);
+
+        if (nmiss < -3 || nmiss > 3)
+          Rcpp::stop("Invalid number of missing values %d in variable record.",
+                     nmiss);
+
         // bits of int32_t define digits, width and type
         int8_t unk41 = 0, unk42 = 0, unk43 = 0, unk44 = 0;
         unk41 = readbin(unk41, sav, swapit);
@@ -274,6 +292,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           origlen = readbin(origlen, sav, swapit);
 
           // Max length: 255.
+          if (origlen < 0 || origlen > 65535 ||
+              origlen > filesize - static_cast<int64_t>(sav.tellg()))
+            Rcpp::stop("Invalid variable label length %d.", origlen);
+
           origlen = static_cast<int32_t>(ceil((double)origlen / 4) * 4);
 
           std::string vallabel (origlen, '\0');
@@ -355,6 +377,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         if (debug)
           Rprintf("nolab %d", nolab);
 
+        // each label is at least 9 bytes: value and length
+        if (nolab < 0 ||
+            nolab > (filesize - static_cast<int64_t>(sav.tellg())) / 9)
+          Rcpp::stop("Invalid number of value labels %d.", nolab);
+
         Rcpp::CharacterVector label(nolab), codeV(nolab);
         Rcpp::NumericVector code(nolab);
 
@@ -430,6 +457,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         nolabels = readbin(nolabels, sav, swapit); // number of labels
 
+        if (nolabels < 0 ||
+            nolabels > (filesize - static_cast<int64_t>(sav.tellg())) / 4)
+          Rcpp::stop("Invalid number of labels %d.", nolabels);
+
         Rcpp::NumericVector haslab(nolabels);
 
 
@@ -448,6 +479,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         int32_t nlines = 0; // number of lines
 
         nlines = readbin(nlines, sav, swapit);
+
+        if (nlines < 0 ||
+            nlines > (filesize - static_cast<int64_t>(sav.tellg())) / 80)
+          Rcpp::stop("Invalid number of document lines %d.", nlines);
 
 
         Rcpp::CharacterVector Document(nlines);
@@ -482,7 +517,17 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           Rprintf("rtype %d; subtyp %d; size %d; count %d\n",
                   rtype, subtyp, size, count);
 
-        std::string data (size*count, '\0');
+        if (size < 0 || count < 0 ||
+            static_cast<int64_t>(size) * count >
+            filesize - static_cast<int64_t>(sav.tellg()))
+          Rcpp::stop("Invalid size %d or count %d in record of subtype %d.",
+                     size, count, subtyp);
+
+        int64_t const datasize = static_cast<int64_t>(size) * count;
+        std::streampos const recend =
+          sav.tellg() + static_cast<std::streamoff>(datasize);
+
+        std::string data (static_cast<size_t>(datasize), '\0');
 
         switch(subtyp)
         {
@@ -626,13 +671,16 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         case 21:
         {
-          auto end21pos = sav.tellg();
-          end21pos += count;
+          std::streampos const end21pos = recend;
 
           while(sav.tellg() < end21pos)
           {
 
             len = readbin(len, sav, swapit);
+
+            if (len < 0 || len > filesize - static_cast<int64_t>(sav.tellg()))
+              Rcpp::stop("Invalid length %d in long value labels.", len);
+
             std::string vn (len, '\0');
 
             vn = readstringsize(vn, sav, len);
@@ -645,6 +693,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             varw = readbin(varw, sav, swapit);
             nvars = readbin(nvars, sav, swapit);
 
+            // each label needs at least 8 bytes: two lengths
+            if (nvars < 0 ||
+                nvars > (filesize - static_cast<int64_t>(sav.tellg())) / 8)
+              Rcpp::stop("Invalid number of long value labels %d.", nvars);
+
             // Rprintf("varw %d\n", varw);
 
             // set size
@@ -656,6 +709,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
               int32_t len1 = 0, len2 = 0;
 
               len1 = readbin(len1, sav, swapit);
+
+              if (len1 < 0 ||
+                  len1 > filesize - static_cast<int64_t>(sav.tellg()))
+                Rcpp::stop("Invalid length %d in long value labels.", len1);
+
               std::string val (len1, '\0');
               val = readstringsize(val, sav, len1);
 
@@ -663,6 +721,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
 
               len2 = readbin(len2, sav, swapit);
+
+              if (len2 < 0 ||
+                  len2 > filesize - static_cast<int64_t>(sav.tellg()))
+                Rcpp::stop("Invalid length %d in long value labels.", len2);
+
               std::string lab (len2, '\0');
               lab = readstringsize(lab, sav, len2);
 
@@ -688,21 +751,30 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           // size = 1
           // count = 430
 
-          auto endt22 = sav.tellg();
-          endt22 += size * count;
+          std::streampos const endt22 = recend;
 
           while (sav.tellg() < endt22) {
 
             len = readbin(len, sav, swapit);
+
+            if (len < 0 || len > filesize - static_cast<int64_t>(sav.tellg()))
+              Rcpp::stop("Invalid length %d in long missing values.", len);
+
             std::string vn (len, '\0');
             vn = readstringsize(vn, sav, len);
 
             int8_t mv = 0;
             mv = readbin(mv, sav, swapit);
 
+            if (mv < 0)
+              Rcpp::stop("Invalid number of long missing values %d.", mv);
+
             // set size
             Rcpp::CharacterVector longmissing(mv);
             len = readbin(len, sav, swapit); // should be 8
+
+            if (len < 0 || len > filesize - static_cast<int64_t>(sav.tellg()))
+              Rcpp::stop("Invalid length %d in long missing values.", len);
 
             if (debug)
               Rprintf("mv %d; len %d\n", mv, len);
@@ -751,7 +823,18 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         }
         }
 
+        // all known subtypes are fully read above. If the declared length
+        // differs, continue at the declared end of the record.
+        if (sav.tellg() != recend) {
+          Rcpp::warning("Record of subtype %d has an unexpected length. "
+                          "Continuing at the end of the record.", subtyp);
+          sav.seekg(recend);
+        }
+
       }
+
+      if (rtype != 2 && rtype != 3 && rtype != 4 && rtype != 6 && rtype != 7)
+        Rcpp::stop("Unknown record type %d. Please report this file.", rtype);
 
       rtype = readbin(rtype, sav, swapit);
 
@@ -854,7 +937,14 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (debug)
       Rprintf("-- Start: Data Part \n");
 
+    if (kv == 0)
+      Rcpp::stop("The file contains no variables.");
+
     std::string sav_unc;
+    Rcpp::List df;
+
+    // the temporary file of a zsav is removed on errors as well
+    try {
 
     // prepare if zsav
     if (is_zsav) {
@@ -871,8 +961,28 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       n = read_sav_unknown_n(sav, swapit, cflag, debug,
                              kv, vtyp, res, vartype);
 
+    // The data part needs at least one byte per value if compressed and
+    // 8 bytes otherwise.
+    if (n > 0) {
+      std::streampos const datastart = sav.tellg();
+      sav.seekg(0, std::ios_base::end);
+      int64_t const datalen = static_cast<int64_t>(sav.tellg() - datastart);
+      sav.seekg(datastart);
+
+      double slots = 0.0;
+      for (int32_t i = 0; i < kv; ++i)
+        slots += (vtyp[i] == 0) ? 1.0 : res[i];
+
+      double const minbytes = (cflag == 1 || cflag == 2) ? 1.0 : 8.0;
+
+      if (static_cast<double>(n) * slots * minbytes >
+          static_cast<double>(datalen))
+        Rcpp::stop("The file contains less data than expected from the "
+                     "number of cases (%d).", n);
+    }
+
     // 1. Create Rcpp::List
-    Rcpp::List df(kv);
+    df = Rcpp::List(kv);
     for (int32_t i = 0; i < kv; ++i)
     {
       int32_t const type = vtyp[i];
@@ -892,6 +1002,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       df = read_sav_known_n(df, sav, swapit, static_cast<uint8_t>(cflag), debug,
                             n, kv, vtyp, res, vartype, lowest, highest, bias);
 
+    } catch (...) {
+      sav.close();
+      if (is_zsav && !sav_unc.empty())
+        std::remove(sav_unc.c_str());
+      throw;
+    }
 
     // close file
     sav.close();

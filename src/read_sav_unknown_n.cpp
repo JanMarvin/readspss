@@ -92,6 +92,10 @@ int64_t read_sav_unknown_n (std::fstream& sav,
         // 1:251 = numeric/string
         // each 253 follow up on a string or double in next block
 
+        if (kk < 0 || kk >= kv || kk_i < 0 ||
+            static_cast<size_t>(kk_i) >= vartype.size())
+          Rcpp::stop("The data section is inconsistent with the dictionary.");
+
         int32_t len = 0;
         int32_t const type = vartype[kk_i];
         len = type;

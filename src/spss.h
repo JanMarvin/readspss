@@ -186,6 +186,9 @@ template <typename T>
 inline std::string readstringsize(std::string &mystring, T& sav, int32_t size)
 {
 
+  if (size < 0 || static_cast<size_t>(size) > mystring.size())
+    Rcpp::stop("char: invalid size %d", size);
+
   if (!sav.read(&mystring[0], size))
     Rcpp::stop("char: a binary read error occurred");
 

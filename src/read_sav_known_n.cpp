@@ -95,6 +95,10 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
         // 1:251 = numeric/string
         // each 253 follow up on a string or double in next block
 
+        if (kk < 0 || kk >= kv || kk_i < 0 ||
+            static_cast<size_t>(kk_i) >= vartype.size())
+          Rcpp::stop("The data section is inconsistent with the dictionary.");
+
         int32_t len = 0;
         int32_t const type = vartype[kk_i];
         len = type;
@@ -137,9 +141,9 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
         {
           // SPSS compression
           if (val_b < lowest || val_b > highest)
-            val_b = NA_REAL;
-
-          REAL(VECTOR_ELT(df,kk))[nn] = val_b - bias;
+            REAL(VECTOR_ELT(df,kk))[nn] = NA_REAL;
+          else
+            REAL(VECTOR_ELT(df,kk))[nn] = val_b - bias;
 
           if (debug)
             Rprintf("val_b: %d\n", val_b - bias);
