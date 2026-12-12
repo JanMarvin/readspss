@@ -232,8 +232,12 @@ static int
 static int
   decode_password_2bytes (uint8_t a, uint8_t b)
   {
-    int x = find_1bit (decode_nibble (m0, a >> 4) & decode_nibble (m2, b >> 4));
-    int y = find_1bit (decode_nibble (m1, a & 15) & decode_nibble (m3, b & 15));
+    uint16_t const hi = static_cast<uint16_t>(decode_nibble (m0, a >> 4) &
+                                              decode_nibble (m2, b >> 4));
+    uint16_t const lo = static_cast<uint16_t>(decode_nibble (m1, a & 15) &
+                                              decode_nibble (m3, b & 15));
+    int x = find_1bit (hi);
+    int y = find_1bit (lo);
     return x < 0 || y < 0 ? 0 : (x << 4) | y;
   }
 
@@ -258,7 +262,7 @@ static bool
       int c = decode_password_2bytes (input[0], input[1]);
       if (!c)
         return false;
-      *output++ = c;
+      *output++ = static_cast<char>(c);
     }
     *output = '\0';
 
