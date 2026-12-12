@@ -39,7 +39,7 @@
 void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               bool debug, bool is_zsav)
 {
-  int32_t kk = dat.size(), k = 0;
+  int32_t kk = static_cast<int32_t>(dat.size()), k = 0;
   int64_t n = dat.nrows();
 
 
@@ -73,7 +73,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
     // write correct k for string variables with nchar() > 8
     if (info.nvarnames.size() > kk)
-      k = info.nvarnames.size();
+      k = static_cast<int32_t>(info.nvarnames.size());
     else
       k = kk;
 
@@ -82,7 +82,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string spss = "$FL2@(#)";
     if (is_zsav)
       spss = "$FL3@(#)";
-    writestr(spss, spss.size(), sav);
+    writestr(spss, static_cast<int32_t>(spss.size()), sav);
 
     std::string datalabel = "readspss 0.15.2";
     writestr(datalabel, 56, sav);
@@ -109,12 +109,12 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     double bias = 100;
     writebin(bias, sav, swapit);
 
-    writestr(datestamp, datestamp.size(), sav);
+    writestr(datestamp, static_cast<int32_t>(datestamp.size()), sav);
 
-    writestr(timestamp, timestamp.size(), sav);
+    writestr(timestamp, static_cast<int32_t>(timestamp.size()), sav);
 
     std::string filelabel (67, ' ');
-    writestr(filelabel, filelabel.size(), sav);
+    writestr(filelabel, static_cast<int32_t>(filelabel.size()), sav);
 
     // rtype 2 -----------------------------------------------------------------
     // start variable part
@@ -123,7 +123,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       writebin(rtype, sav, swapit);
 
       int32_t isdate = info.vartyp[i];
-      int32_t subtyp = info.vartypes[i];
+      subtyp = info.vartypes[i];
       writebin(subtyp, sav, swapit);
 
       int32_t vlflag = 0;
@@ -163,7 +163,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       } else if (subtyp > 0) {
         // character
         unk41 = 0;
-        unk42 = subtyp;
+        unk42 = static_cast<uint8_t>(subtyp);
         unk43 = 1;
         unk44 = 0;
       } else if (subtyp == -1)  {
@@ -204,7 +204,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       } else if (subtyp > 0) {
         // character
         unk51 = 0;
-        unk52 = subtyp;
+        unk52 = static_cast<uint8_t>(subtyp);
         unk53 = 1;
         unk54 = 0;
       } else if (subtyp == -1)  {
@@ -226,8 +226,8 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         std::string lab = Rcpp::as<std::string>(info.label[i]);
 
         int32_t origlen = 0;
-        origlen = lab.size();
-        origlen = ceil((double)origlen/4) * 4;
+        origlen = static_cast<int32_t>(lab.size());
+        origlen = static_cast<int32_t>(ceil((double)origlen/4) * 4);
 
         writebin(origlen, sav, swapit);
         writestr(lab, origlen, sav);
@@ -240,18 +240,18 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
       // rtype 3 ---------------------------------------------------------------
 
-      int32_t nolabels = info.haslabel.size();
+      int32_t nolabels = static_cast<int32_t>(info.haslabel.size());
 
       for (int i = 0; i < nolabels; ++i) {
 
         rtype = 3;
         writebin(rtype, sav, swapit);
 
-        Rcpp::IntegerVector code = info.labtab(i);
+        Rcpp::IntegerVector code = Rcpp::as<Rcpp::IntegerVector>(info.labtab(i));
 
         std::vector<std::string> labs = code.attr("names");
 
-        int32_t nolab = code.size();
+        int32_t nolab = static_cast<int32_t>(code.size());
         writebin(nolab, sav, swapit);
 
         for (int j = 0; j < nolab; ++j) {
@@ -260,7 +260,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
           std::string lab = labs[j];
 
           writebin(coden, sav, swapit);
-          uint8_t lablen = lab.size();
+          uint8_t lablen = static_cast<uint8_t>(lab.size());
           if (lablen > 120) {
             lablen = 120;
             Rcpp::warning("Label longer than 120 characters found. Trimmed to 120.");
@@ -268,7 +268,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
           writebin(lablen, sav, swapit);
 
-          lablen = ( ceil((double)(lablen+1)/8) * 8 ) - 1;
+          lablen = static_cast<uint8_t>(( ceil((double)(lablen+1)/8) * 8 ) - 1);
           writestr(lab, lablen, sav);
 
         }
@@ -309,7 +309,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     size = 4;
     writebin(size, sav, swapit);
 
-    count = info.disppar.size();
+    count = static_cast<int32_t>(info.disppar.size());
     writebin(count, sav, swapit);
 
     for (auto i = 0; i < count; ++i) {
@@ -329,10 +329,10 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       size = 1;
       writebin(size, sav, swapit);
 
-      count = longvarname.size();
+      count = static_cast<int32_t>(longvarname.size());
       writebin(count, sav, swapit);
 
-      writestr(longvarname, longvarname.size(), sav);
+      writestr(longvarname, static_cast<int32_t>(longvarname.size()), sav);
       // end longvarnames
     }
 

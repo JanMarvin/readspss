@@ -35,7 +35,7 @@
 void writepor(const char * filePath, Rcpp::DataFrame dat)
 {
 
-  int32_t k = dat.size();
+  int32_t k = static_cast<int32_t>(dat.size());
   int64_t n = dat.nrows();
 
 
@@ -46,18 +46,18 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     bool debug = false;
 
 
-    Rcpp::CharacterVector nvarnames = dat.attr("nvarnames");
-    Rcpp::IntegerVector vartyp = dat.attr("vartyp");
-    Rcpp::IntegerVector vartypes = dat.attr("vartypes");
-    Rcpp::IntegerVector vtyp = dat.attr("vtyp");
+    Rcpp::CharacterVector nvarnames = Rcpp::as<Rcpp::CharacterVector>(dat.attr("nvarnames"));
+    Rcpp::IntegerVector vartyp = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vartyp"));
+    Rcpp::IntegerVector vartypes = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vartypes"));
+    Rcpp::IntegerVector vtyp = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vtyp"));
     std::string timestamp = Rcpp::as<std::string>(dat.attr("timestamp"));
     std::string datestamp = Rcpp::as<std::string>(dat.attr("datestamp"));
     std::string toEncoding = Rcpp::as<std::string>(dat.attr("toEncoding"));
-    Rcpp::CharacterVector label = dat.attr("label");
+    Rcpp::CharacterVector label = Rcpp::as<Rcpp::CharacterVector>(dat.attr("label"));
 
-    Rcpp::IntegerVector haslabel = dat.attr("haslabel");
-    Rcpp::List labtabs = dat.attr("labtab");
-    Rcpp::List missings = dat.attr("missings");
+    Rcpp::IntegerVector haslabel = Rcpp::as<Rcpp::IntegerVector>(dat.attr("haslabel"));
+    Rcpp::List labtabs = Rcpp::as<Rcpp::List>(dat.attr("labtab"));
+    Rcpp::List missings = Rcpp::as<Rcpp::List>(dat.attr("missings"));
 
     int nolabtab = 0;
 
@@ -185,10 +185,10 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       file += "D";
 
       // labtabnam
-      Rcpp::CharacterVector labtabnams = labtabs.attr("names");
+      Rcpp::CharacterVector labtabnams = Rcpp::as<Rcpp::CharacterVector>(labtabs.attr("names"));
       Rcpp::NumericVector   labtab     =
         Rcpp::as<Rcpp::NumericVector>(labtabs[nolabtab]);
-      Rcpp::CharacterVector labtn      = labtab.attr("names");
+      Rcpp::CharacterVector labtn = Rcpp::as<Rcpp::CharacterVector>(labtab.attr("names"));
 
       const std::string nlabs = Rcpp::as<std::string>(labtabnams[nolabtab]);
 
@@ -196,7 +196,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       file += "/";
       file += writestr(nlabs, 0); // labelsetnam
 
-      file += pnum1(labtab.size()); // labnums
+      file += pnum1(static_cast<int32_t>(labtab.size())); // labnums
       file += "/";
 
 

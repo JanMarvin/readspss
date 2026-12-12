@@ -49,13 +49,13 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
 
     int64_t bias = -100, zero = 0;
     int32_t block_size = 4190208; // bytes
-    int32_t n_blocks = ceil((double)savlen/block_size);
+    int32_t n_blocks = static_cast<int32_t>(ceil((double)savlen/block_size));
 
     if (debug)
       Rcpp::Rcout << savlen << " " << curpos << " " << n_blocks << std::endl;
 
     int64_t uncompr_ofs = 0, compr_ofs = 0;
-    int32_t uncompr_size = block_size, compr_size = compressBound(uncompr_size);
+    int32_t uncompr_size = block_size, compr_size = static_cast<int32_t>(compressBound(static_cast<uLong>(uncompr_size)));
 
     std::vector<int64_t> u_ofs(n_blocks), c_ofs(n_blocks);
     std::vector<int32_t> u_size(n_blocks), c_size(n_blocks);
@@ -77,8 +77,8 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
       if (i == (n_blocks-1)) {
         int64_t len = savlen - (block_size * (n_blocks -1));
 
-        uncompr_size = len;
-        compr_size = compressBound(uncompr_size);
+        uncompr_size = static_cast<int32_t>(len);
+        compr_size = static_cast<int32_t>(compressBound(static_cast<uLong>(uncompr_size)));
       }
 
       uncompr_ofs = zhead_ofs;
@@ -113,8 +113,8 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
       // export
       u_ofs[i] = uncompr_ofs;
       c_ofs[i] = compr_ofs;
-      u_size[i] = uncompr_block_len;
-      c_size[i] = compr_block_len;
+      u_size[i] = static_cast<int>(uncompr_block_len);
+      c_size[i] = static_cast<int>(compr_block_len);
     }
 
     // zlib trailer

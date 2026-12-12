@@ -74,7 +74,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
 
           // Rprintf("val_i: %d\n", val_i);
 
-          val_b = val_i + 100; // add bias
+          val_b = static_cast<uint8_t>(val_i + 100); // add bias
 
           if (val_i == NA_INTEGER)
             val_b = 255;
@@ -117,7 +117,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
 
           // begin writing of the string
 
-          int8_t fills = strlen/8;
+          int8_t fills = static_cast<int8_t>(strlen/8);
 
           // Rprintf("type: %d\n", type);
           // Rprintf("fills: %d\n", fills);
@@ -139,7 +139,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
               buf_s.push_back(val_s.substr(pos, strl));
               flush_type[iter] = 2;
 
-              chnk[iter] = strt;
+              chnk[iter] = static_cast<unsigned char>(strt);
 
               ++iter;
               ++totiter;
@@ -334,7 +334,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
 
           val_s.resize(size, ' ');
 
-          writestr(val_s, val_s.size(), sav);
+          writestr(val_s, static_cast<int32_t>(val_s.size()), sav);
           break;
         }
 
