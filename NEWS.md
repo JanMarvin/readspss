@@ -7,6 +7,23 @@
   variable labels as the `var.label` attribute. Date and time formats of
   files written by older software are recognized.
 
+* `read.sav()` no longer shifts variable labels. The attribute `var.label`
+  only held the labels of variables that have one, so a variable without a
+  label moved the labels of all variables after it, and a label could be
+  shown for a different variable. Data and variable names were not affected.
+  Labels now stay with their variable, also when very long strings are
+  present, and labels of some old files no longer end with a stray character.
+
+* Very long strings are merged by position, which also works for similar
+  variable names. Old files declaring character code 2 or 3 and many more
+  code pages are converted to UTF-8, and unknown records now give a warning.
+
+* `read.sav()` truncates strings to their declared width and keeps leading
+  spaces. Very long strings are merged also when the file has no long
+  variable names record. Long missing values and long value labels are
+  matched case insensitively to the variables, and extended multiple
+  response sets (subtype 19) are recognized.
+
 # readspss 0.20
 
 ## Bug fixes

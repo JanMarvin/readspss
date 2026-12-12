@@ -286,9 +286,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         varnames.push_back(nvarname);
 
-        int32_t origlen = 0;
+        // every variable gets a label, an empty one if it has none. This keeps
+        // the labels aligned with the variables.
+        std::string vallabel;
+
         if (vlflag == 1)
         {
+          int32_t origlen = 0;
           origlen = readbin(origlen, sav, swapit);
 
           // Max length: 255.
@@ -296,18 +300,21 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
               origlen > filesize - static_cast<int64_t>(sav.tellg()))
             Rcpp::stop("Invalid variable label length %d.", origlen);
 
+          // the label is padded to a multiple of 4. The padding of some old
+          // files contains garbage. Only the declared length is kept.
+          int32_t const declaredlen = origlen;
           origlen = static_cast<int32_t>(ceil((double)origlen / 4) * 4);
 
-          std::string vallabel (origlen, '\0');
+          vallabel.assign(static_cast<size_t>(origlen), '\0');
           vallabel = readstring(vallabel, sav);
-
+          vallabel.resize(static_cast<size_t>(declaredlen));
 
           // trim additional whitespaces on the right
           trim(vallabel);
-
-          if (vtype > -1) // -1 is of no further useage
-            vallabels.push_back(vallabel);
         }
+
+        if (vtype > -1) // -1 is of no further useage
+          vallabels.push_back(vallabel);
 
         // -----------------------------------------
         //  missings
@@ -548,6 +555,9 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           if (encStr.compare(empty) == 0 && !noenc) {
             encStr = codepage(charcode);
 
+            if (encStr.compare(empty) == 0 && charcode != 0)
+              Rcpp::warning("Unknown character code %d. Strings are not converted.", charcode);
+
             // if a codepage was found, recode else not
             // do not encode if in matching encoding
             if (encStr.compare(empty) != 0 && encStr.compare(ownEnc) != 0) {
@@ -589,12 +599,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           break;
         }
 
-          // case 6: // date info
+        case 6: // PSPP : date info (TRENDS)
         case 7: // PSPP : mrsets
         case 8: // my example shows some kind of program
-          // case 12: // PSPP : UUID spotted twice only
+        case 12: // PSPP : UUID
         case 17: // PSPP : data file attribute
         case 18: // PSPP : variable attribute
+        case 19: // PSPP : extended mrsets
         {
           // sav.seekg(size*count);
 
@@ -809,15 +820,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         default:
         {
-          // ignore this
+          // the record is skipped
           readstring(data, sav);
 
-          Rcpp::Rcout << data << std::endl;
-
-          Rcpp::Rcout << "unknown subtype " << subtyp << " detected." << std::endl;
-          Rcpp::Rcout << "most likely no readson to worry. but if you want\n" <<
-            "to help me out and can share a row of this datafile, \n" <<
-              "please mail me!" << std::endl;
+          Rcpp::warning("Unknown record of subtype %d (%d bytes) in file. "
+                        "The record is ignored. Please report this file.",
+                        subtyp, static_cast<int32_t>(datasize));
 
           break;
         }
@@ -882,6 +890,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       vartype  = vartype_full;
       varnames = varnames_full;
     }
+
+    // the long string and long name records separate the entries by a NUL
+    // followed by a tab. R strings can not contain NUL.
+    longstring.erase(std::remove(longstring.begin(), longstring.end(), '\0'),
+                     longstring.end());
+    longvarname.erase(std::remove(longvarname.begin(), longvarname.end(), '\0'),
+                      longvarname.end());
 
     // encStr should not be empty otherwise
     // the iconv call would be useless
@@ -1015,6 +1030,68 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (is_zsav) {
       // remove tempfile
       std::remove(sav_unc.c_str());
+    }
+
+    // bytes of a string beyond its declared width are padding. Segments of
+    // very long strings are padded as well, but the padding is removed after
+    // the segments were merged.
+    if (n > 0) {
+
+      std::vector<bool> is_segment(static_cast<size_t>(kv), false);
+
+      std::vector<std::string> lentries = split(longstring, "\t");
+
+      for (size_t e = 0; e < lentries.size(); ++e) {
+        size_t const eq = lentries[e].find('=');
+
+        if (eq == std::string::npos)
+          continue;
+
+        std::string const lnam = lentries[e].substr(0, eq);
+        int64_t const lwidth = std::atoll(lentries[e].c_str() + eq + 1);
+        int64_t const nseg = (lwidth + 251) / 252;
+
+        for (int32_t i = 0; i < kv; ++i) {
+          if (Rcpp::as<std::string>(vnam[i]) != lnam)
+            continue;
+
+          for (int64_t sg = 0; sg < nseg - 1 && i + sg < kv; ++sg)
+            is_segment[static_cast<size_t>(i + sg)] = true;
+
+          break;
+        }
+      }
+
+      for (int32_t i = 0; i < kv; ++i)
+      {
+        int32_t const type = vtyp[i];
+
+        if (type > 0) {
+          Rcpp::CharacterVector col = Rcpp::as<Rcpp::CharacterVector>(df[i]);
+          size_t const width = static_cast<size_t>(type);
+
+          for (R_xlen_t j = 0; j < col.size(); ++j) {
+            if (col[j] == NA_STRING)
+              continue;
+
+            R_xlen_t const len = LENGTH(STRING_ELT(col, j));
+            bool const keep = is_segment[static_cast<size_t>(i)];
+
+            // trailing spaces are padding, leading spaces are data
+            if (static_cast<size_t>(len) > width ||
+                (!keep && len > 0 &&
+                 std::isspace(static_cast<unsigned char>(
+                   CHAR(STRING_ELT(col, j))[len - 1])))) {
+              std::string cell = Rcpp::as<std::string>(col[j]);
+              if (cell.size() > width)
+                cell.resize(width);
+              if (!keep)
+                rtrim(cell);
+              col[j] = cell;
+            }
+          }
+        }
+      }
     }
 
     // encode full Character vector

@@ -166,9 +166,6 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
           // can be written else continue the string
           if (res_i == res_kk-1) {
 
-            // trim additional whitespaces to the right
-            rtrim(start);
-
             Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = start;
 
             if (debug)
@@ -250,9 +247,6 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
 
           if (res_i == res_kk-1) {
 
-            // trim additional whitespaces to the right
-            rtrim(start);
-
             Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = start;
 
             if (debug)
@@ -292,9 +286,6 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
           // interpreted as a single string.
 
           if (res_i == res_kk-1) {
-
-          // trim additional whitespaces to the right
-          rtrim(start);
 
           Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = start;
 
@@ -413,9 +404,6 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
 
         // shorten the string to the actual size reported by SPSS
         val_s.erase(type, std::string::npos);
-
-        // trim additional whitespaces
-        trim(val_s);
 
         // Rcpp::Rcout << val_s << std::endl;
         Rcpp::as<Rcpp::CharacterVector>(df[kk])[nn] = val_s;

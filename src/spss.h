@@ -84,6 +84,34 @@ inline const std::string codepage(int32_t cp) {
   std::string res;
 
   switch(cp) {
+  case 2:  // supposed to be ASCII, but files with 8 bit characters exist
+  case 3:
+    res = "CP1252";
+    break;
+  case 4:
+    res = "CP932";
+    break;
+  case 437:
+    res = "CP437";
+    break;
+  case 850:
+    res = "CP850";
+    break;
+  case 852:
+    res = "CP852";
+    break;
+  case 866:
+    res = "CP866";
+    break;
+  case 932:
+    res = "CP932";
+    break;
+  case 949:
+    res = "CP949";
+    break;
+  case 950:
+    res = "BIG5";
+    break;
   case 874:
     res = "CP874";
     break;
@@ -153,6 +181,21 @@ inline const std::string codepage(int32_t cp) {
   case 28594:
     res = "latin4";
     break;
+  case 28595:
+    res = "ISO-8859-5";
+    break;
+  case 28596:
+    res = "ISO-8859-6";
+    break;
+  case 28597:
+    res = "ISO-8859-7";
+    break;
+  case 28598:
+    res = "ISO-8859-8";
+    break;
+  case 28599:
+    res = "ISO-8859-9";
+    break;
   case 28605:
     res = "latin-9";
     break;
@@ -161,6 +204,15 @@ inline const std::string codepage(int32_t cp) {
     break;
   case 51932:
     res = "euc-jp";
+    break;
+  case 51936:
+    res = "GBK";
+    break;
+  case 51949:
+    res = "EUC-KR";
+    break;
+  case 54936:
+    res = "GB18030";
     break;
   case 65001:
     res = "UTF-8";
@@ -461,7 +513,8 @@ inline T Riconv(T &mystring, std::string &encStr) {
     Rcpp::Function iconv(base.get("iconv"));
 
     mystring = Rcpp::as<T>(
-      iconv(mystring, Rcpp::Named("from", encStr), Rcpp::Named("to",""))
+      iconv(mystring, Rcpp::Named("from", encStr), Rcpp::Named("to",""),
+            Rcpp::Named("sub", "byte"))
     );
   }
 

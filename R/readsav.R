@@ -329,6 +329,58 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   }
 
 
+  # contains varname and absolute length eg
+  # A258=00258
+  longstring <- attribs$longstring
+
+  haslongstring <- !identical(longstring, "") &
+    !identical(longstring, character(0))
+
+  # only applicable, if dataset contains longstrings
+  if (haslongstring) {
+
+    longstring <- strsplit(longstring[!longstring == ""], "=")
+
+    # Strings longer than 255 bytes are stored by SPSS in segments. Each
+    # segment is a variable of its own, and the segments directly follow
+    # the variable that carries the real name. A segment holds 255 bytes, but
+    # a variable counts for 252.
+    # The segments are found by position, since the segment names are
+    # derived from the first five letters of the name and are not unique.
+
+    nams <- names(data)
+
+    for (i in rev(seq_along(longstring))) {
+
+      nam <- longstring[[i]][1]
+      nseg <- ceiling(as.numeric(longstring[[i]][2]) / 252)
+
+      p <- which(nams == nam)[1]
+
+      if (is.na(p) || nseg < 2 || p + nseg - 1 > length(nams))
+        next
+
+      pos <- p:(p + nseg - 1)
+
+      if (!all(vapply(data[pos], is.character, NA)))
+        next
+
+      data[[p]] <- sub("[ \t\r\n]+$", "",
+                       do.call(paste0, unname(as.list(data[pos]))),
+                       useBytes = TRUE)
+
+      data   <- data[-pos[-1]]
+      nams   <- nams[-pos[-1]]
+      varmat <- varmat[-pos[-1], , drop = FALSE]
+
+      val.labels <- val.labels[-pos[-1]]
+
+      if (!is.null(disppar))
+        disppar <- disppar[-pos[-1], , drop = FALSE]
+
+    }
+  }
+
   longvarname <- attribs$longvarname
 
   haslongvarname <- !identical(longvarname, "") &
@@ -339,81 +391,6 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
     # contains long varname (e.g. when longer varnames are provided or if the
     # dataset contains long strings)
     longname <- lapply(longvarname, boost_split)
-
-    # contains varname and absolute length eg
-    # A258=00258
-    longstring <- attribs$longstring
-
-    haslongstring <- !identical(longstring, "") &
-      !identical(longstring, character(0))
-
-    # only applicable, if dataset contains longstrings
-    if (haslongstring) {
-
-      longstring <- strsplit(longstring[!longstring == ""], "=")
-
-      # If the imported data contains strings longer than nchar(255) the data is
-      # scrambled at this point. SPSS separates longer strings in different
-      # pieces of size 255. The rcpp import already sorted the data in
-      # variables. These variables are now combined. Variable names are split
-      # after five letters used for identification. Since SPSS can use variable
-      # names of 8 characters they trim the name down to max of 5. They add
-      # some digit used to identify the order of the long strings. E.g.
-      # "Var1, Var1001, Var1002", but similar "STRING_5" and "STRIN0".
-      # Unsure if there is some kind of trustworthy method
-
-      nams <- names(data)
-
-      replvec <- lapply(
-        longstring,
-        function(x) {
-
-          nam <- x[[1]]
-
-          # get name and the amount of SPSS strings required to store
-          # such a string. use this to calculate the number of varnames
-          # next to the one stated in the string. this is somewhat risky,
-          # but grepl adds some checks
-          len <- as.numeric(x[[2]])
-          len <- ceiling(len / 255) - 1
-
-          p <- which(nams %in% nam)
-          if (!identical(p, integer(0)))
-            nams[p : (p + len)]
-        })
-
-      for (i in rev(seq_along(replvec))) {
-
-        pat <- replvec[[i]]
-
-        if (!is.null(pat)) {
-
-          # any variables to combine?
-          if (length(pat) > 1 && grepl("0", pat[2])) {
-            sel <- data[, names(data) %in% pat]
-
-            if (all(sapply(sel, is.character))) {
-              pp <- pat[-1]
-              p1 <- pat[1]
-
-              remove <- !names(data) %in% pp
-
-              # remove columns pat[2:n]
-              data <- data[, remove]
-
-              # resize varmat and disppar as well
-              varmat  <- varmat[remove, ]
-
-              if (!is.null(disppar))
-                disppar <- disppar[remove, ]
-
-              data[p1] <- do.call(paste0, sel)
-
-            }
-          }
-        }
-      }
-    }
 
     # assign names stored in spss
     # Previously the dataset used some different internal names usefull for
@@ -455,9 +432,17 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
       for (mvar in mvars) {
 
-        ismiss <- data[[mvar]] %in% longmiss[[mvar]]
+        # the name can differ in case from the name of the variable
+        col <- match(toupper(mvar), toupper(names(data)))
 
-        data[[mvar]][ismiss] <- NA
+        if (is.na(col)) {
+          warning("Missing values declared for unknown variable ", mvar, ".")
+          next
+        }
+
+        ismiss <- data[[col]] %in% longmiss[[mvar]]
+
+        data[[col]][ismiss] <- NA
       }
     }
 
@@ -474,18 +459,26 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
       longlabname <- longlabnames[[i]]
       labtable    <- longlabel[[longlabname]]
 
+      # the name can differ in case from the name of the variable
+      col <- match(toupper(longlabname), toupper(names(data)))
+
+      if (is.na(col)) {
+        warning("Value labels declared for unknown variable ", longlabname, ".")
+        next
+      }
+
       anyNA   <- any(is.na(labtable))
 
       # get unique values / omit NA unless NA already in labtable
       if (anyNA) {
-        varunique <- unique(data[[longlabname]])
+        varunique <- unique(data[[col]])
       } else {
-        varunique <- na.omit(unique(data[[longlabname]]))
+        varunique <- na.omit(unique(data[[col]]))
       }
 
       # assign label if label set is complete
       if (all(varunique %in% labtable)) {
-        data[[longlabname]] <- fast_factor(data[[longlabname]], y = labtable)
+        data[[col]] <- fast_factor(data[[col]], y = labtable)
 
         # else generate labels from codes
       } else {
@@ -497,7 +490,7 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
             sort(c(varunique[!varunique %in% labtable], labtable),
                  na.last = TRUE)
 
-          data[[longlabname]] <- fast_factor(data[[longlabname]], y = gen.lab)
+          data[[col]] <- fast_factor(data[[col]], y = gen.lab)
         } else {
           warning(
             paste(
@@ -518,6 +511,10 @@ read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
   attr(data, "varmatrix") <- varmat
   attr(data, "disppar")   <- disppar
+  # no variable has a label
+  if (all(!nzchar(val.labels)))
+    val.labels <- character(0)
+
   attr(data, "var.label") <- val.labels
   attr(data, "longlabel") <- attribs$longlabel
   attr(data, "missings")  <- attribs$missings
