@@ -114,7 +114,7 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
 
         // res_kk is the amount of chunks required to read until the
         // string is completely read
-        res_kk = res[kk];
+        res_kk = static_cast<int32_t>(res[kk]);
 
         switch (val_b)
         {
@@ -378,8 +378,6 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
   if (cflag == 0) {
 
     kk = 0;
-
-    std::string val_s = "";
 
     for (int64_t ii = 0; ii < n*kv; ++ii) {
 

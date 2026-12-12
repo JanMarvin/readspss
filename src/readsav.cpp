@@ -142,7 +142,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       Rcpp::Rcout << "N: " << n << std::endl;
 
     int bias = 0; double biasd = 0; // 100: compression bias
-    bias = readbin(biasd, sav, swapit);
+    bias = static_cast<int>(readbin(biasd, sav, swapit));
 
     if (cflag == 1 && bias != 100)
       Rcpp::warning("Cflag = 1. Found bias = %d. Using this. Expected 100.",
@@ -182,7 +182,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     Rcpp::List missings, varlist, Label_list, haslabel, doc,
     longmlist, longllist;
-    Rcpp::CharacterVector longmissing;
 
     std::vector<std::string> lvname, lstr, varnames, vallabels,
     longmissvn, longlabvn;
@@ -275,7 +274,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           origlen = readbin(origlen, sav, swapit);
 
           // Max length: 255.
-          origlen = ceil((double)origlen / 4) * 4;
+          origlen = static_cast<int32_t>(ceil((double)origlen / 4) * 4);
 
           std::string vallabel (origlen, '\0');
           vallabel = readstring(vallabel, sav);
@@ -292,7 +291,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         //  missings
         //
 
-        int8_t const nmisstype = std::abs(nmiss);
+        int8_t const nmisstype = static_cast<int8_t>(std::abs(nmiss));
 
         // SPSS knows 5 different missing types. -3, -2 are range types. 1, 2,
         // 3 are discrete types. Range types have min range and max range. -3
@@ -315,7 +314,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           Rcpp::CharacterVector missingV(nmisstype+1);
 
           double miss0 = 0;
-          bool noNum = false;
 
           if (vtype != 0)
             noNum = true;
@@ -399,7 +397,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             lablen = readbin(lablen, sav, swapit);
 
             // +1 is whitespace caracter
-            lablen = (ceil((double)(lablen + 1) / 8) * 8) - 1;
+            lablen = static_cast<uint8_t>((ceil((double)(lablen + 1) / 8) * 8) - 1);
 
             std::string lab (lablen, '\0');
             lab = readstring(lab, sav);
@@ -840,7 +838,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     Rcpp::IntegerVector vtyp = Vartype[Vartype >= 0];
 
     // if k is set to be the number of available numerics and string variables
-    int32_t kv = vnam.size();
+    int32_t kv = static_cast<int32_t>(vnam.size());
 
 
     // wrangling around to get the length of the strings
@@ -861,7 +859,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     // prepare if zsav
     if (is_zsav) {
       // uncompress to tempfile and close open uncompressed zsav file
-      sav_unc = read_sav_uncompress(sav, swapit, cflag, debug);
+      sav_unc = read_sav_uncompress(sav, swapit, debug);
       sav.close();
 
       sav.open(sav_unc, std::ios::in | std::ios::binary);
@@ -891,7 +889,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     }
 
     if (n > 0)
-      df = read_sav_known_n(df, sav, swapit, cflag, debug,
+      df = read_sav_known_n(df, sav, swapit, static_cast<uint8_t>(cflag), debug,
                             n, kv, vtyp, res, vartype, lowest, highest, bias);
 
 
@@ -912,9 +910,9 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         // read and convert
         if (type > 0) {
           Rcpp::Environment base("package:base");
-          Rcpp::Function iconv = base["iconv"];
+          Rcpp::Function iconv(base.get("iconv"));
 
-          Rcpp::CharacterVector tmp = df[i];
+          Rcpp::CharacterVector tmp = Rcpp::as<Rcpp::CharacterVector>(df[i]);
           tmp = iconv(tmp, Rcpp::Named("from", encStr), Rcpp::Named("to",""));
 
           SET_VECTOR_ELT(df, i, tmp);

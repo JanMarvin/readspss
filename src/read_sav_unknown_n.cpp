@@ -103,7 +103,7 @@ int64_t read_sav_unknown_n (std::fstream& sav,
 
         // res_kk is the amount of chunks required to read until the
         // string is completely read
-        res_kk = res[kk];
+        res_kk = static_cast<int32_t>(res[kk]);
 
         switch (val_b)
         {
@@ -290,8 +290,6 @@ int64_t read_sav_unknown_n (std::fstream& sav,
   } else {
 
     kk = 0;
-
-    std::string val_s = "";
 
     while(!(sav.tellg() == endoffile)) {
 

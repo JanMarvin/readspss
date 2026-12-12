@@ -24,8 +24,7 @@
 #include "spss.h"
 
 std::string read_sav_uncompress (std::fstream& sav,
-                                 const bool swapit, const uint8_t cflag,
-                                 bool debug) {
+                                 const bool swapit, bool debug) {
   uint64_t zhead_ofs = 0, ztail_ofs = 0, ztail_len = 0;
 
   int64_t bias = 0;

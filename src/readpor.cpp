@@ -37,6 +37,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
              bool override)
 {
 
+  // not used for portable files yet, kept for the R interface
+  (void)encStr;
+
   std::string input;
   std::string file;
   std::stringstream por;
@@ -696,7 +699,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
     int n = 0;
     int nvars = 0;
-    nvars = varnames.size();
+    nvars = static_cast<int>(varnames.size());
 
     bool eof = false;
 
