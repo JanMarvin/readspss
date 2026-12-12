@@ -552,3 +552,36 @@ test_that("the kind of the missing values is returned", {
 
   expect_null(attr(read_sav(fl), "missing", exact = TRUE))
 })
+
+test_that("single byte code pages are converted without iconv", {
+
+  tmp <- tempfile(fileext = ".sav")
+  write.sav(data.frame(s = c("abcd", "wxyz"), stringsAsFactors = FALSE), tmp,
+            compress = FALSE)
+
+  raw <- readBin(tmp, "raw", file.size(tmp))
+
+  # character code in the machine integer info record: type 7, subtype 3,
+  # size 4 and 8 values
+  head <- writeBin(c(7L, 3L, 4L, 8L), raw())
+  cand <- which(raw == head[1])
+  rec <- cand[vapply(cand, function(i) {
+    i + 11 <= length(raw) && all(raw[i + 0:11] == head[1:12])
+  }, NA)][1]
+
+  pos <- rec + 16 + 28
+  raw[pos + 0:3] <- writeBin(874L, raw())
+
+  at <- which(raw == charToRaw("a"))
+  at <- at[vapply(at, function(i) {
+    all(raw[i + 0:3] == charToRaw("abcd"))
+  }, NA)][1]
+  raw[at + 0:3] <- as.raw(c(0xA1, 0xA2, 0xE0, 0x41))
+
+  tmp2 <- tempfile(fileext = ".sav")
+  writeBin(raw, tmp2)
+
+  got <- read.sav(tmp2)
+  expect_equal(utf8ToInt(got$s[1]), c(0x0E01L, 0x0E02L, 0x0E40L, 0x41L))
+  expect_equal(got$s[2], "wxyz")
+})
