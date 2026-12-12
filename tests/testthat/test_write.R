@@ -526,3 +526,92 @@ test_that("snake_case and dotted writers agree", {
   expect_error(write_sav(dd), "need a path")
   expect_error(write.sav(dd), "need a path")
 })
+
+test_that("user defined missing values are written", {
+
+  n <- 50
+  d <- data.frame(
+    id = seq_len(n),
+    x = c(-5, -4, rep(1, n - 2)),
+    y = rep(c(-9, -8, 1, 2, 3), length.out = n),
+    s4 = rep(c("a", "N/A", "bb", ""), length.out = n),
+    s20 = rep(c("none", "a longer value 1", "x"), length.out = n),
+    s300 = rep(c("zz", strrep("q", 300), "k"), length.out = n),
+    stringsAsFactors = FALSE
+  )
+
+  mis <- list(
+    id = list(range = c(40, 45), value = 5),
+    x = list(range = c(-Inf, -3)),
+    y = c(-9, -8),
+    s4 = "N/A",
+    s20 = "none",
+    s300 = "zz"
+  )
+
+  for (compress in c(FALSE, TRUE)) {
+    tmp <- tempfile(fileext = ".sav")
+    write_sav(d, tmp, compress = compress, missings = mis)
+
+    got <- read_sav(tmp, use_missings = FALSE)
+    expect_equal(got$y, d$y)
+    expect_equal(got$s300, d$s300)
+
+    m <- attr(got, "missings")
+    expect_equal(length(m), 4L)
+    expect_equal(m[[1]], c(-3, 40, 45, 5))
+    expect_equal(m[[2]][1:2], c(-2, -.Machine$double.xmax + 2^971))
+    expect_true(m[[2]][2] > -.Machine$double.xmax)
+    expect_equal(m[[2]][3], -3)
+    expect_equal(m[[3]], c(2, -9, -8))
+    expect_equal(m[[4]], c(1, "N/A"))
+
+    lm <- attr(got, "lmissing")
+    expect_equal(lm$s20, "none")
+    expect_equal(lm$s300, "zz")
+
+    na <- read_sav(tmp)
+    expect_equal(which(is.na(na$y)), which(d$y %in% c(-9, -8)))
+    expect_equal(which(is.na(na$x)), 1:2)
+    expect_equal(which(is.na(na$id)), c(5, 40:45))
+    expect_equal(which(is.na(na$s4)), which(d$s4 == "N/A"))
+  }
+
+  # the missings read from a file are written again
+  tmp <- tempfile(fileext = ".sav")
+  write_sav(d, tmp, missings = mis)
+  got <- read_sav(tmp, use_missings = FALSE)
+  tmp2 <- tempfile(fileext = ".sav")
+  write_sav(got, tmp2)
+  got2 <- read_sav(tmp2, use_missings = FALSE)
+  expect_equal(attr(got2, "missings"), attr(got, "missings"))
+  expect_equal(attr(got2, "lmissing"), attr(got, "lmissing"))
+
+  tmp <- tempfile(fileext = ".sav")
+  expect_error(write_sav(d, tmp, missings = list(nope = 1)), "no variable")
+  expect_error(write_sav(d, tmp, missings = list(y = 1:4)), "one to three")
+  expect_error(write_sav(d, tmp, missings = list(s4 = 1)), "character")
+  expect_error(write_sav(d, tmp, missings = list(s4 = "123456789")), "8 bytes")
+  expect_error(write_sav(d, tmp, missings = list(y = list(range = c(2, 1)))),
+               "ordered")
+  expect_error(write_sav(d, tmp, missings = list(s4 = list(range = c(1, 2)))),
+               "ranges")
+})
+
+test_that("very long strings with multi byte characters are joined", {
+
+  s <- c(
+    strrep("äö", 400),
+    strrep("aä", 301),
+    "x"
+  )
+  d <- data.frame(s = s, stringsAsFactors = FALSE)
+
+  for (compress in c(FALSE, TRUE)) {
+    tmp <- tempfile(fileext = ".sav")
+    write_sav(d, tmp, compress = compress)
+    expect_silent(got <- read_sav(tmp))
+    expect_equal(got$s, s)
+    expect_equal(Encoding(got$s[1]), "UTF-8")
+  }
+})

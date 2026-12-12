@@ -11,7 +11,7 @@
 #'  attribute is used, if it exists.
 #' @param add_rownames _logical_ If `TRUE`, a new variable rownames
 #'  will be added to the sav-file.
-#' @param compress _logical_ should compression be used. If TRUE the values
+#' @param compress _logical_ should compression be used, the default. If TRUE the values
 #'  are stored in a bytecode. Small whole numbers and blank strings take a
 #'  single byte. Reduces the size of the sav-file.
 #' @param convert_dates _logical_ should dates be converted to SPSS format.
@@ -22,21 +22,29 @@
 #' @param disppar optional display parameter matrix. It needs one row per
 #'  variable of the file and three columns: measure (1 nominal, 2 ordinal,
 #'  3 scale), column width and alignment (0 left, 1 right, 2 center).
+#' @param missings optional named list of user defined missing values. The
+#'  names are variable names. A numeric or character vector of up to three
+#'  values defines discrete missing values. For numeric variables
+#'  `list(range = c(low, high))` defines a range of missing values, with
+#'  `-Inf` and `Inf` for open ranges. A range can be combined with one
+#'  further discrete value as `list(range = c(low, high), value = x)`.
+#'  Strings of up to 8 bytes and longer strings take discrete values only.
+#'  Missings given here replace those found in the attributes of `dat`.
 #' @details Strings are written as UTF-8. Strings longer than 255 bytes are
 #'  split into segments, as SPSS does. Variable names longer
 #'  than 8 characters or in lower case are stored as long variable names.
 #'
 #'  If `dat` has the attributes `missings` and `varmatrix` as returned by
 #'  `read.sav()` with `use_missings = FALSE`, the user defined missing values
-#'  are written too. They are only written for numerics and strings of up to
-#'  8 bytes.
+#'  are written too, as are the `lmissing` values of long strings.
 #'
 #' @return `write_sav` returns nothing
 #'
 #' @export
 write_sav <- function(dat, filepath, label, add_rownames = FALSE,
-                      compress = FALSE, convert_dates = TRUE, tz = "GMT",
-                      debug = FALSE, is_zsav = FALSE, disppar) {
+                      compress = TRUE, convert_dates = TRUE, tz = "GMT",
+                      debug = FALSE, is_zsav = FALSE, disppar,
+                      missings = NULL) {
 
   if (missing(filepath))
     stop("need a path")
@@ -50,6 +58,7 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
   attrlab  <- attr(dat, "var.label")
   attrmiss <- attr(dat, "missings")
   attrvmat <- attr(dat, "varmatrix")
+  attrlmiss <- attr(dat, "lmissing")
 
   ncols <- ncol(dat)
 
@@ -100,7 +109,7 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
       class[i] <- 20L
     } else if (is.factor(x) || is.logical(x) || is.integer(x)) {
       class[i] <- 2L
-    } else if (is.numeric(x)) {
+    } else if (is.numeric(x) || inherits(x, "difftime")) {
       class[i] <- 0L
     } else if (is.character(x)) {
       class[i] <- 1L
@@ -300,6 +309,104 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
     }
   }
 
+  # user defined missing values given as argument --------------------------------
+  # long strings keep their missing values in a separate table
+  lmiss <- list()
+  lattr <- attrlmiss
+
+  if (is.list(lattr) && length(lattr) > 0 && !is.null(names(lattr))) {
+    for (m in seq_along(lattr)) {
+      i <- match(names(lattr)[m], nams)
+      if (!is.na(i) && class[i] == 1L && width[i] > 8L)
+        lmiss[[nams[i]]] <- as.character(lattr[[m]])
+    }
+  }
+
+  if (!is.null(missings)) {
+
+    if (!is.list(missings) || is.null(names(missings)) ||
+        any(names(missings) == ""))
+      stop("missings must be a named list")
+
+    for (m in seq_along(missings)) {
+
+      i <- match(enc2utf8(names(missings)[m]), nams)
+
+      if (is.na(i))
+        stop("missings: no variable named ", names(missings)[m])
+
+      spec <- missings[[m]]
+      isrange <- is.list(spec)
+      rng <- NULL
+      vals <- NULL
+
+      if (isrange) {
+        if (!identical(sort(names(spec)), sort(intersect(names(spec),
+                                                        c("range", "value")))) ||
+            is.null(spec$range))
+          stop("missings: ", names(missings)[m],
+               " needs the elements range and optionally value")
+        rng <- spec$range
+        vals <- spec$value
+      } else {
+        vals <- spec
+      }
+
+      if (class[i] == 1L) {
+        if (isrange)
+          stop("missings: ranges are not available for string ",
+               names(missings)[m])
+        if (!is.character(vals))
+          stop("missings: ", names(missings)[m], " needs character values")
+        vals <- enc2utf8(vals)
+        if (any(nchar(vals, type = "bytes") > 8L))
+          stop("missings: values of ", names(missings)[m],
+               " are limited to 8 bytes")
+      } else {
+        if (!is.numeric(vals) && !is.null(vals) && !is.logical(vals))
+          stop("missings: ", names(missings)[m], " needs numeric values")
+        if (!is.null(rng) && (!is.numeric(rng) || length(rng) != 2L ||
+                              anyNA(rng) || rng[1] > rng[2]))
+          stop("missings: range of ", names(missings)[m],
+               " needs two ordered numbers")
+        vals <- as.numeric(vals)
+      }
+
+      if (anyNA(vals) || length(vals) > 3L || (isrange && length(vals) > 1L) ||
+          (!isrange && length(vals) < 1L))
+        stop("missings: ", names(missings)[m],
+             " needs one to three values, or a range with at most one value")
+
+      if (class[i] == 1L && width[i] > 8L) {
+        lmiss[[nams[i]]] <- vals
+        next
+      }
+
+      f <- which(fcol == i & first)
+
+      if (isrange) {
+        # LOWEST is the value after -DBL_MAX, which is the system missing
+        rng[rng == -Inf] <- -.Machine$double.xmax + 2^971
+        rng[rng == Inf]  <-  .Machine$double.xmax
+        fnmiss[f] <- if (length(vals)) -3L else -2L
+        fmiss[[f]] <- c(rng, vals)
+      } else {
+        fnmiss[f] <- length(vals)
+        fmiss[[f]] <- vals
+      }
+    }
+  }
+
+  if (length(lmiss)) {
+    lmissnames <- names(lmiss)
+    for (m in seq_along(lmiss)) {
+      if (length(lmiss[[m]]) > 3L ||
+          any(nchar(lmiss[[m]], type = "bytes") > 8L))
+        stop("missings of long string ", lmissnames[m],
+             " are limited to three values of 8 bytes")
+    }
+  }
+
   # display parameters: measure, width and alignment of every variable ----------
   nfields <- length(fcol)
 
@@ -359,7 +466,8 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
     timestamp = timestamp,
     datestamp = datestamp,
     longvarnames = longvarnames,
-    longstrings = longstrings
+    longstrings = longstrings,
+    lmiss = lmiss
   )
 
   if (file_ext(filepath) == "zsav")
@@ -376,9 +484,11 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
 #' @rdname write_sav
 #' @export
 write.sav <- function(dat, filepath, label, add.rownames = FALSE,
-                      compress = FALSE, convert.dates = TRUE, tz = "GMT",
-                      debug = FALSE, is_zsav = FALSE, disppar) {
+                      compress = TRUE, convert.dates = TRUE, tz = "GMT",
+                      debug = FALSE, is_zsav = FALSE, disppar,
+                      missings = NULL) {
   write_sav(dat, filepath, label = label, add_rownames = add.rownames,
             compress = compress, convert_dates = convert.dates, tz = tz,
-            debug = debug, is_zsav = is_zsav, disppar = disppar)
+            debug = debug, is_zsav = is_zsav, disppar = disppar,
+            missings = missings)
 }

@@ -10,12 +10,13 @@ write_sav(
   filepath,
   label,
   add_rownames = FALSE,
-  compress = FALSE,
+  compress = TRUE,
   convert_dates = TRUE,
   tz = "GMT",
   debug = FALSE,
   is_zsav = FALSE,
-  disppar
+  disppar,
+  missings = NULL
 )
 
 write.sav(
@@ -23,12 +24,13 @@ write.sav(
   filepath,
   label,
   add.rownames = FALSE,
-  compress = FALSE,
+  compress = TRUE,
   convert.dates = TRUE,
   tz = "GMT",
   debug = FALSE,
   is_zsav = FALSE,
-  disppar
+  disppar,
+  missings = NULL
 )
 }
 \arguments{
@@ -44,7 +46,7 @@ attribute is used, if it exists.}
 \item{add_rownames}{\emph{logical} If \code{TRUE}, a new variable rownames
 will be added to the sav-file.}
 
-\item{compress}{\emph{logical} should compression be used. If TRUE the values
+\item{compress}{\emph{logical} should compression be used, the default. If TRUE the values
 are stored in a bytecode. Small whole numbers and blank strings take a
 single byte. Reduces the size of the sav-file.}
 
@@ -60,6 +62,15 @@ ending zsav is used, this is selected as default.}
 \item{disppar}{optional display parameter matrix. It needs one row per
 variable of the file and three columns: measure (1 nominal, 2 ordinal,
 3 scale), column width and alignment (0 left, 1 right, 2 center).}
+
+\item{missings}{optional named list of user defined missing values. The
+names are variable names. A numeric or character vector of up to three
+values defines discrete missing values. For numeric variables
+\code{list(range = c(low, high))} defines a range of missing values, with
+\code{-Inf} and \code{Inf} for open ranges. A range can be combined with one
+further discrete value as \code{list(range = c(low, high), value = x)}.
+Strings of up to 8 bytes and longer strings take discrete values only.
+Missings given here replace those found in the attributes of \code{dat}.}
 
 \item{add.rownames, convert.dates}{the older names of \code{add_rownames} and
 \code{convert_dates}, used by \code{write.sav()}}
@@ -79,6 +90,5 @@ than 8 characters or in lower case are stored as long variable names.
 
 If \code{dat} has the attributes \code{missings} and \code{varmatrix} as returned by
 \code{read.sav()} with \code{use_missings = FALSE}, the user defined missing values
-are written too. They are only written for numerics and strings of up to
-8 bytes.
+are written too, as are the \code{lmissing} values of long strings.
 }

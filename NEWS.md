@@ -22,6 +22,12 @@
   written straight into the result, compressed zsav files are inflated
   block by block and no longer go through a temporary file.
 
+* `write_sav()` has the new argument `missings` to define user defined
+  missing values of numerics (discrete values, ranges and a range with one
+  value) and strings, long strings included. The `lmissing` values of long
+  strings read from a file are written again. `write_sav()` and `write.sav()`
+  now compress by default, as haven does, which keeps the files small.
+
 ## Bug fixes
 
 * Numeric values stored as eight spaces in a compressed file are now read

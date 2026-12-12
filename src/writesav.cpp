@@ -65,6 +65,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
   std::string const datestamp = Rcpp::as<std::string>(info["datestamp"]);
   std::string const longvarname = Rcpp::as<std::string>(info["longvarnames"]);
   Rcpp::CharacterVector longstrings = info["longstrings"];
+  Rcpp::List lmiss = info["lmiss"];
 
   // every entry is terminated by NUL and TAB
   std::string longstring;
@@ -234,6 +235,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
   }
 
   // rtype 3 and 4 -----------------------------------------------------------
+  bool trimmed = false;
   for (int32_t i = 0; i < haslabel.size(); ++i) {
 
     rtype = 3;
@@ -254,8 +256,12 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
       writebin(coden, sav, swapit);
 
       if (lab.size() > 120) {
-        lab.resize(120);
-        Rcpp::warning("Label longer than 120 characters found. Trimmed to 120.");
+        // do not cut in the middle of a UTF-8 character
+        size_t cut = 120;
+        while (cut > 0 && (static_cast<unsigned char>(lab[cut]) & 0xC0) == 0x80)
+          --cut;
+        lab.resize(cut);
+        trimmed = true;
       }
 
       uint8_t const lablen = static_cast<uint8_t>(lab.size());
@@ -275,6 +281,9 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
     int32_t const lab_id = haslabel[i];
     writebin(lab_id, sav, swapit);
   }
+
+  if (trimmed)
+    Rcpp::warning("Label longer than 120 bytes found. Trimmed to 120 bytes.");
 
   // rtype 7 -----------------------------------------------------------------
 
@@ -350,6 +359,42 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
     writebin(size, sav, swapit);
     writebin(count, sav, swapit);
     sav.write(longstring.data(), count);
+  }
+
+  // subtype 22: missing values of strings wider than 8 bytes
+  if (lmiss.size() > 0) {
+
+    Rcpp::CharacterVector lmissnames = Rcpp::as<Rcpp::CharacterVector>(lmiss.names());
+    std::string payload;
+
+    for (R_xlen_t i = 0; i < lmiss.size(); ++i) {
+
+      std::string const vn = Rcpp::as<std::string>(lmissnames[i]);
+      Rcpp::CharacterVector vals = Rcpp::as<Rcpp::CharacterVector>(lmiss[i]);
+
+      int32_t const vnlen = static_cast<int32_t>(vn.size());
+      int8_t const nvals = static_cast<int8_t>(vals.size());
+      int32_t const vlen = 8;
+
+      payload.append(reinterpret_cast<const char *>(&vnlen), sizeof(vnlen));
+      payload += vn;
+      payload.push_back(static_cast<char>(nvals));
+      payload.append(reinterpret_cast<const char *>(&vlen), sizeof(vlen));
+
+      for (R_xlen_t m = 0; m < vals.size(); ++m) {
+        std::string val = Rcpp::as<std::string>(vals[m]);
+        val.resize(8, ' ');
+        payload += val;
+      }
+    }
+
+    rtype = 7; subtyp = 22; size = 1;
+    count = static_cast<int32_t>(payload.size());
+    writebin(rtype, sav, swapit);
+    writebin(subtyp, sav, swapit);
+    writebin(size, sav, swapit);
+    writebin(count, sav, swapit);
+    sav.write(payload.data(), count);
   }
 
   // subtype 16: number of cases
