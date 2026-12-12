@@ -2,6 +2,11 @@
 
 ## New features
 
+* New snake case functions `read_sav()`, `read_por()`, `read_spss()`,
+  `write_sav()` and `write_por()` with snake case arguments such as
+  `convert_factors` and `from_encoding`. The dotted functions and their
+  arguments remain available and behave as before.
+
 * Text is now returned as UTF-8 in every session. Conversion is done by an
   own recoder with tables for the common single byte encodings, `iconv()`
   is only used for multi byte encodings. Strings with bytes that are not

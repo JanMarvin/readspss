@@ -3,13 +3,16 @@
 export(read.por)
 export(read.sav)
 export(read.spss)
+export(read_por)
+export(read_sav)
+export(read_spss)
 export(write.por)
 export(write.sav)
+export(write_por)
+export(write_sav)
 import(Rcpp)
 importFrom(stats,na.omit)
 importFrom(tools,file_ext)
-importFrom(utils,
-  download.file,
-  localeToCharset
-)
+importFrom(utils,download.file)
+importFrom(utils,localeToCharset)
 useDynLib(readspss, .registration=TRUE)

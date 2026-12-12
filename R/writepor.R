@@ -1,33 +1,35 @@
-#' write.por
+#' write_por
 #'
-#' Function to write an SPSS por file. Returns an por file that read.por can
+#' Function to write an SPSS por file. `write.por()` is the older name of
+#' `write_por()` with the older dotted names of the arguments. It is kept so
+#' that existing code keeps working. Returns an por file that read_por can
 #' read as well as SPSS can. Other packages as foreign, memisc and haven might
 #' fail (fail reading or return wrong values).
 #' @param dat _data.frame_ a data.frame to export as por-file.
 #' @param filepath _string_ full path where and how this file should be
 #'  stored
 #' @param label _character_ vector of labels. must be of size `ncol(dat)`
-#' @param add.rownames _logical_ If `TRUE`, a new variable rownames
+#' @param add_rownames _logical_ If `TRUE`, a new variable rownames
 #'  will be added to the por-file.
-#' @param convert.factors _logical_ If `TRUE`, factors will be converted to
+#' @param convert_factors _logical_ If `TRUE`, factors will be converted to
 #'  SPSS variables with labels.
 #'  SPSS expects strings to be encoded as Windows-1252, so all levels will be
 #'  recoded. Character which can not be mapped in Windows-1252 will be saved as
 #'  hexcode.
-#' @param toEncoding _character_ encoding used for the por file. SPSS itself
+#' @param to_encoding _character_ encoding used for the por file. SPSS itself
 #'  claims to have problems with unicode and por files, so "CP1252" is the
 #'  default.
-#' @param convert.dates _logical_ should dates be converted to SPSS format
-#' @param tz _character_ The name of the timezone convert.dates will use.
+#' @param convert_dates _logical_ should dates be converted to SPSS format
+#' @param tz _character_ The name of the timezone convert_dates will use.
 #' @details Strings longer than 255 chars are not provided.
 #'  File will be stored using "CP1252" encoding.
 #'
-#' @return `write.por` returns nothing
+#' @return `write_por` returns nothing
 #'
 #' @export
-write.por <- function(dat, filepath, label, add.rownames = FALSE,
-                      convert.factors = TRUE, toEncoding = "CP1252",
-                      convert.dates = TRUE, tz = "GMT") {
+write_por <- function(dat, filepath, label, add_rownames = FALSE,
+                      convert_factors = TRUE, to_encoding = "CP1252",
+                      convert_dates = TRUE, tz = "GMT") {
 
   filepath <- path.expand(filepath)
 
@@ -52,7 +54,7 @@ write.por <- function(dat, filepath, label, add.rownames = FALSE,
   if (any(nchar(label)) > 255)
     stop("longlabels not yet implemented")
 
-  if (add.rownames) {
+  if (add_rownames) {
     dat <- data.frame(rownames = rownames(dat),
                       dat, stringsAsFactors = FALSE)
   }
@@ -64,7 +66,7 @@ write.por <- function(dat, filepath, label, add.rownames = FALSE,
   names(dat) <- nvarnames
 
 
-  if (convert.factors) {
+  if (convert_factors) {
     # If our data.frame contains factors, we create a label.table
     factors <- which(sapply(dat, is.factor))
     f.names <- attr(factors, "names")
@@ -142,7 +144,7 @@ write.por <- function(dat, filepath, label, add.rownames = FALSE,
   vartyp[vartypen == "Date"] <- 20
   vartyp[vartypen == "POSIXct"] <- 22
 
-  if (convert.dates) {
+  if (convert_dates) {
     dates <- which(sapply(dat,
                           function(x) inherits(x, "Date"))
     )
@@ -172,7 +174,20 @@ write.por <- function(dat, filepath, label, add.rownames = FALSE,
   attr(dat, "itc") <- itc
   attr(dat, "cc") <- cc
   attr(dat, "isint") <- isint
-  attr(dat, "toEncoding") <- toEncoding
+  attr(dat, "toEncoding") <- to_encoding
 
   writepor(filepath, dat)
+}
+
+#' @param add.rownames,convert.factors,toEncoding,convert.dates the older names
+#' of `add_rownames`, `convert_factors`, `to_encoding` and `convert_dates`, used
+#' by `write.por()`
+#' @rdname write_por
+#' @export
+write.por <- function(dat, filepath, label, add.rownames = FALSE,
+                      convert.factors = TRUE, toEncoding = "CP1252",
+                      convert.dates = TRUE, tz = "GMT") {
+  write_por(dat, filepath, label = label, add_rownames = add.rownames,
+            convert_factors = convert.factors, to_encoding = toEncoding,
+            convert_dates = convert.dates, tz = tz)
 }

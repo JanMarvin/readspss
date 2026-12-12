@@ -1,19 +1,21 @@
-#' write.sav
+#' write_sav
 #'
-#' Function to write an SPSS sav or zsav file from a data.frame().
+#' Function to write an SPSS sav or zsav file from a data.frame(). `write.sav()`
+#' is the older name of `write_sav()` with the older dotted names of the
+#' arguments. It is kept so that existing code keeps working.
 #' @param dat _data.frame_ a data.frame to store as SPSS file.
 #' @param filepath _string_ full path where and how this file should be
 #'  stored
 #' @param label _character_ if any provided this must be a vector of
 #'  labels. It must be of size `ncol(dat)`. By default the `var.label`
 #'  attribute is used, if it exists.
-#' @param add.rownames _logical_ If `TRUE`, a new variable rownames
+#' @param add_rownames _logical_ If `TRUE`, a new variable rownames
 #'  will be added to the sav-file.
 #' @param compress _logical_ should compression be used. If TRUE the values
 #'  are stored in a bytecode. Small whole numbers and blank strings take a
 #'  single byte. Reduces the size of the sav-file.
-#' @param convert.dates _logical_ should dates be converted to SPSS format.
-#' @param tz _character_ The name of the timezone convert.dates will use.
+#' @param convert_dates _logical_ should dates be converted to SPSS format.
+#' @param tz _character_ The name of the timezone convert_dates will use.
 #' @param debug _logical_ print debug information.
 #' @param is_zsav _logical_ explicitly create a zsav file. If the file
 #'  ending zsav is used, this is selected as default.
@@ -25,15 +27,15 @@
 #'  than 8 characters or in lower case are stored as long variable names.
 #'
 #'  If `dat` has the attributes `missings` and `varmatrix` as returned by
-#'  `read.sav()` with `use.missings = FALSE`, the user defined missing values
+#'  `read.sav()` with `use_missings = FALSE`, the user defined missing values
 #'  are written too. They are only written for numerics and strings of up to
 #'  8 bytes.
 #'
-#' @return `write.sav` returns nothing
+#' @return `write_sav` returns nothing
 #'
 #' @export
-write.sav <- function(dat, filepath, label, add.rownames = FALSE,
-                      compress = FALSE, convert.dates = TRUE, tz = "GMT",
+write_sav <- function(dat, filepath, label, add_rownames = FALSE,
+                      compress = FALSE, convert_dates = TRUE, tz = "GMT",
                       debug = FALSE, is_zsav = FALSE, disppar) {
 
   if (missing(filepath))
@@ -75,7 +77,7 @@ write.sav <- function(dat, filepath, label, add.rownames = FALSE,
     }
   }
 
-  if (add.rownames) {
+  if (add_rownames) {
     dat <- data.frame(rownames = rownames(dat), dat, stringsAsFactors = FALSE)
     label <- c("", label)
     ncols <- ncol(dat)
@@ -123,7 +125,7 @@ write.sav <- function(dat, filepath, label, add.rownames = FALSE,
 
   # dates and date times are stored as seconds since 1582-10-14. Date times
   # are stored as the clock time of the time zone.
-  if (convert.dates) {
+  if (convert_dates) {
     origin <- as.POSIXct("1582-10-14", tz = "GMT")
 
     for (i in which(class == 20L))
@@ -258,10 +260,10 @@ write.sav <- function(dat, filepath, label, add.rownames = FALSE,
 
     nmissvar <- attrvmat[, 3]
 
-    if (NROW(attrvmat) == ncols - add.rownames &&
+    if (NROW(attrvmat) == ncols - add_rownames &&
         sum(nmissvar != 0) == length(attrmiss)) {
 
-      cols <- which(nmissvar != 0) + add.rownames
+      cols <- which(nmissvar != 0) + add_rownames
 
       for (m in seq_along(cols)) {
         i <- cols[m]
@@ -367,4 +369,16 @@ write.sav <- function(dat, filepath, label, add.rownames = FALSE,
   on.exit(unlink(tempPath), add = TRUE)
 
   writesav(filepath, dat, info, compress, debug, is_zsav, tempPath)
+}
+
+#' @param add.rownames,convert.dates the older names of `add_rownames` and
+#' `convert_dates`, used by `write.sav()`
+#' @rdname write_sav
+#' @export
+write.sav <- function(dat, filepath, label, add.rownames = FALSE,
+                      compress = FALSE, convert.dates = TRUE, tz = "GMT",
+                      debug = FALSE, is_zsav = FALSE, disppar) {
+  write_sav(dat, filepath, label = label, add_rownames = add.rownames,
+            compress = compress, convert_dates = convert.dates, tz = tz,
+            debug = debug, is_zsav = is_zsav, disppar = disppar)
 }

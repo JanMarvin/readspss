@@ -430,3 +430,37 @@ attr(df_sav, "ownEnc") <- "UTF-8"
 test_that("time dates", {
   expect_equal(exp, df_sav)
 })
+
+test_that("snake_case and dotted names agree", {
+  fl <- system.file("extdata", "electric.sav", package = "readspss")
+  fp <- system.file("extdata", "electric.por", package = "readspss")
+
+  expect_identical(read.sav(fl), read_sav(fl))
+  expect_identical(readspss::read.spss(fl), read_spss(fl))
+  expect_identical(read.por(fp), read_por(fp))
+
+  expect_identical(
+    read.sav(fl, convert.factors = FALSE, use.missings = FALSE,
+             convert.dates = FALSE, fromEncoding = "CP1252"),
+    read_sav(fl, convert_factors = FALSE, use_missings = FALSE,
+             convert_dates = FALSE, from_encoding = "CP1252")
+  )
+})
+
+test_that("text is returned as UTF-8", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(a = c("äöü", "x", "€"), n = 1:3)
+  attr(dd, "var.label") <- c("ä label", "n")
+  write_sav(dd, tmp)
+
+  res <- read_sav(tmp)
+  expect_identical(res$a, dd$a)
+  expect_identical(Encoding(res$a[1]), "UTF-8")
+  expect_identical(attr(res, "var.label"), attr(dd, "var.label"))
+
+  # the same bytes read as a single byte encoding
+  res <- read_sav(tmp, from_encoding = "CP1252")
+  expect_false(identical(res$a[1], dd$a[1]))
+})

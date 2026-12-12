@@ -506,3 +506,23 @@ test_that("variable labels above 255 bytes are truncated", {
   expect_warning(write.sav(dd, tmp), "truncated")
   expect_equal(nchar(attr(read.sav(tmp), "var.label"), "bytes"), 254L)
 })
+
+test_that("snake_case and dotted writers agree", {
+  dd <- data.frame(a = 1:3, b = c("x", "ä", "z"))
+  t1 <- tempfile(fileext = ".sav")
+  t2 <- tempfile(fileext = ".sav")
+  p1 <- tempfile(fileext = ".por")
+  p2 <- tempfile(fileext = ".por")
+  on.exit(unlink(c(t1, t2, p1, p2)))
+
+  write.sav(dd, t1, add.rownames = TRUE)
+  write_sav(dd, t2, add_rownames = TRUE)
+  expect_identical(read_sav(t1), read_sav(t2))
+
+  write.por(dd, p1, toEncoding = "CP1252")
+  write_por(dd, p2, to_encoding = "CP1252")
+  expect_identical(read_por(p1), read_por(p2))
+
+  expect_error(write_sav(dd), "need a path")
+  expect_error(write.sav(dd), "need a path")
+})

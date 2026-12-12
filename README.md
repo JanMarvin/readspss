@@ -7,9 +7,9 @@ coverage](https://codecov.io/gh/JanMarvin/readspss/branch/main/graph/badge.svg)]
 [![r-universe](https://janmarvin.r-universe.dev/badges/readspss)](https://janmarvin.r-universe.dev/readspss)
 
 R package using Rcpp to parse an SPSS file into a data.frame().
-Currently `read.sav` and `read.por` are the main functions and feature
-of this package. Writing of SPSS files is provided by `write.por` and
-`write.sav`. Writing is limited to uncompressed por and sav files and to
+Currently `read_sav` and `read_por` are the main functions and feature
+of this package. Writing of SPSS files is provided by `write_por` and
+`write_sav`. Writing is limited to uncompressed por and sav files and to
 compressed sav file.
 
 It works. Its read function is extensively tested on approximately 600+
@@ -76,8 +76,8 @@ install.packages('readspss')
 fls <- system.file("extdata", "electric.sav", package = "readspss")
 flp <- system.file("extdata", "electric.por", package = "readspss")
 
-df_s <- read.sav(fls)
-df_p <- read.por(flp)
+df_s <- read_sav(fls)
+df_p <- read_por(flp)
 
 all.equal(df_s, df_p, check.attributes = FALSE)
 #> [1] TRUE

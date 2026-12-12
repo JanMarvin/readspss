@@ -1,30 +1,32 @@
-#' read.por
+#' read_por
 #'
-#' Function to read a SPSS por file into a data.frame().
+#' Function to read a SPSS por file into a data.frame(). `read.por()` is the
+#' older name of `read_por()` with the older dotted names of the arguments. It
+#' is kept so that existing code keeps working.
 #'@param file _string_ a por-file to import. can be a file on a computer
 #' or an url. in this case the file will be downloaded and read before it is
 #' used.
-#'@param convert.factors _logical_ if true numeric or character variables
+#'@param convert_factors _logical_ if true numeric or character variables
 #' will be converted into a factor in R.
-#'@param generate.factors _logical_ function to convert variables with
+#'@param generate_factors _logical_ function to convert variables with
 #' partial labels into factors. e.g. 1 - low and 5 - high are provided, labels
 #' 2, 3 and 4 will be created. especially useful in combination with
-#' `use.missings=TRUE`.
+#' `use_missings=TRUE`.
 #'@param encoding _logical_ shall values be converted? If true, `read.por()`
 #' will try the charcode stored inside the por-file. If this value is 2 or not
-#' available, `fromEncoding` can be used to change encoding.
-#'@param fromEncoding _character_ encoding of the imported file. This
+#' available, `from_encoding` can be used to change encoding.
+#'@param from_encoding _character_ encoding of the imported file. This
 #' information is stored inside the por-file, but is currently unused. Still
 #' this option can be used to define the initial encoding by hand.
-#'@param use.missings _logical_ should missing values be converted.
+#'@param use_missings _logical_ should missing values be converted.
 #' Defaults to TRUE.
 #' @param debug _logical_ provides additional debug information. Most
 #' likely not useful to any user.
 #'@param override _logical_ The filename provided in `file` is
 #' checked for the ending por. If the file ending is different, nothing is read.
 #' This option can be used to override this behavior.
-#'@param convert.dates _logical_ Should dates be converted on the fly?
-#'@param add.rownames _logical_ If `TRUE`, the first column will be
+#'@param convert_dates _logical_ Should dates be converted on the fly?
+#'@param add_rownames _logical_ If `TRUE`, the first column will be
 #'  used as rownames. Variable will be dropped afterwards.
 #'
 #'@details SPSS files are widely available, though for R long time only foreign
@@ -43,10 +45,10 @@
 #' @importFrom stats na.omit
 #' @importFrom utils download.file localeToCharset
 #' @export
-read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
-                     encoding = TRUE, fromEncoding = NULL, use.missings = TRUE,
-                     debug = FALSE, override = FALSE, convert.dates = TRUE,
-                     add.rownames = FALSE) {
+read_por <- function(file, convert_factors = TRUE, generate_factors = TRUE,
+                     encoding = TRUE, from_encoding = NULL, use_missings = TRUE,
+                     debug = FALSE, override = FALSE, convert_dates = TRUE,
+                     add_rownames = FALSE) {
 
 
   # Check if path is a url
@@ -74,8 +76,8 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   encStr <- ""
   ownEnc <- localeToCharset(locale = Sys.getlocale("LC_CTYPE"))[1]
 
-  if (!is.null(fromEncoding)) {
-    encStr <- fromEncoding
+  if (!is.null(from_encoding)) {
+    encStr <- from_encoding
   }
 
   if (encoding == FALSE)
@@ -88,8 +90,8 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
   if (NROW(data) == 0) {
     message("file contains no data")
-    use.missings <- FALSE
-    convert.factors <- FALSE
+    use_missings <- FALSE
+    convert_factors <- FALSE
   }
 
 
@@ -106,7 +108,7 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
   # convert NAs by missing information provided by SPSS.
   # these are just different missing values in Stata and NA in R.
-  if (use.missings) {
+  if (use_missings) {
     if (!identical(attribs$missings, list())) {
 
       mvtab <- attribs$missings
@@ -184,24 +186,24 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
     # label
     for (i in seq_along(labtab))
       names(labtab[[i]]) <- read.encoding(names(labtab[[i]]),
-                                         fromEncoding = encStr,
+                                         from_encoding = encStr,
                                          encoding = ownEnc)
 
     label <- read.encoding(label,
-                           fromEncoding = encStr,
+                           from_encoding = encStr,
                            encoding = ownEnc)
 
 
     for (v in (seq_along(data))[vartypes > 0]) {
       data[, v] <- read.encoding(data[, v],
-                                  fromEncoding = encStr,
+                                  from_encoding = encStr,
                                   encoding = ownEnc)
     }
   }
 
 
   # FixME: unsure
-  if (convert.factors) {
+  if (convert_factors) {
     # vnames <- names(data)
     for (i in seq_along(labtab)) {
 
@@ -232,7 +234,7 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
           # else generate labels from codes
         } else {
-          if (generate.factors) {
+          if (generate_factors) {
 
             names(varunique) <- as.character(varunique)
 
@@ -251,7 +253,7 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
             warning(
               paste(
                 names(data)[i], "Missing factor labels - no labels assigned.
-                Set option generate.factors=T to generate labels."
+                Set option generate_factors=T to generate labels."
               )
             )
           }
@@ -263,7 +265,7 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
 
 
-  if (convert.dates) {
+  if (convert_dates) {
 
     nams   <- names(data)
     isdate <- fmt[, 1] %in% c(20, 23, 24, 28, 29, 30, 38, 39)
@@ -302,7 +304,7 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   attr(data, "label") <- label
   attr(data, "var.label") <- label
 
-  if (add.rownames) {
+  if (add_rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
   }
@@ -310,4 +312,20 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
   # return
   data
 
+}
+
+#' @param convert.factors,generate.factors,fromEncoding,use.missings,convert.dates,add.rownames
+#' the older names of `convert_factors`, `generate_factors`, `from_encoding`,
+#' `use_missings`, `convert_dates` and `add_rownames`, used by `read.por()`
+#' @rdname read_por
+#' @export
+read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
+                     encoding = TRUE, fromEncoding = NULL, use.missings = TRUE,
+                     debug = FALSE, override = FALSE, convert.dates = TRUE,
+                     add.rownames = FALSE) {
+  read_por(file, convert_factors = convert.factors,
+           generate_factors = generate.factors, encoding = encoding,
+           from_encoding = fromEncoding, use_missings = use.missings,
+           debug = debug, override = override, convert_dates = convert.dates,
+           add_rownames = add.rownames)
 }
