@@ -22,8 +22,9 @@
 #include <fstream>
 #include <streambuf>
 
-#include <openssl/aes.h>
-#include <openssl/cmac.h>
+#include <memory>
+
+#include <openssl/evp.h>
 
 
 #include "spss.h"
@@ -35,7 +36,12 @@ int encryptfile (const char * filePath, std::string &outpath, std::string pass)
 {
   uint8_t inblock[36];
   char pw[11];
-  AES_KEY aes;
+  int outlen = 0;
+
+  std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>
+    aes (EVP_CIPHER_CTX_new (), &EVP_CIPHER_CTX_free);
+  if (aes == nullptr)
+    Rcpp::stop("could not create the cipher context");
 
   char *argv = (char *)pass.c_str();
 
@@ -58,8 +64,8 @@ int encryptfile (const char * filePath, std::string &outpath, std::string pass)
 
     sav.read((char*)inblock, 16);
 
-    if (!init (argv, inblock, &aes)
-          && !(decode_password (argv, pw) && init (pw, inblock, &aes)))
+    if (!init (argv, inblock, aes.get ())
+          && !(decode_password (argv, pw) && init (pw, inblock, aes.get ())))
     {
       Rprintf ("wrong password, sorry\n");
       return (1);
@@ -77,7 +83,9 @@ int encryptfile (const char * filePath, std::string &outpath, std::string pass)
     {
       uint8_t outblock[16];
 
-      AES_ecb_encrypt (inblock, outblock, &aes, AES_DECRYPT);
+      if (EVP_DecryptUpdate (aes.get (), outblock, &outlen, inblock, 16) != 1 ||
+          outlen != 16)
+        Rcpp::stop("decryption failed");
       outfile.write((char *)(&outblock[0]), 16);
     }
     outfile.close();

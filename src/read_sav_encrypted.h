@@ -23,8 +23,9 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <openssl/aes.h>
-#include <openssl/cmac.h>
+#include <memory>
+
+#include <openssl/evp.h>
 
 #define Rf_assert(cond) if (!(cond)) Rcpp::stop(#cond);
 
@@ -32,7 +33,7 @@
  ciphertext block in an encrypted .sav file for PASSWORD, false if PASSWORD
  is wrong. */
 static bool
-init(const char *password, const uint8_t ciphertext[16], AES_KEY *aes)
+init(const char *password, const uint8_t ciphertext[16], EVP_CIPHER_CTX *aes)
 {
   /* NIST SP 800-108 fixed data. */
   static const uint8_t fixed[] = {
@@ -58,13 +59,17 @@ init(const char *password, const uint8_t ciphertext[16], AES_KEY *aes)
     0x00, 0x00, 0x01, 0x00,
   };
 
+  static_assert(sizeof fixed % 16 != 0,
+                "the CMAC code below expects an incomplete last block");
+
   char padded_password[32];
   uint8_t plaintext[16];
   size_t password_len;
   uint8_t cmac[16];
   uint8_t key[32];
-  size_t cmac_len;
-  CMAC_CTX *ctx;
+  uint8_t block[16];
+  uint8_t sub[16];
+  int outlen = 0;
   int retval;
 
   /* Truncate password to at most 10 bytes. */
@@ -76,21 +81,62 @@ init(const char *password, const uint8_t ciphertext[16], AES_KEY *aes)
   memset (padded_password, 0, sizeof padded_password);
   memcpy (padded_password, password, password_len);
 
-  /* cmac = CMAC(padded_password, fixed). */
-  ctx = CMAC_CTX_new ();
-  Rf_assert (ctx != NULL);
+  /* cmac = CMAC(padded_password, fixed) with AES-256 (NIST SP 800-38B). The
+   CMAC functions of OpenSSL are deprecated and EVP_MAC requires OpenSSL 3, so
+   it is computed from AES-256 in ECB mode. */
+  std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>
+    cctx (EVP_CIPHER_CTX_new (), &EVP_CIPHER_CTX_free);
+  Rf_assert (cctx != nullptr);
 
-  retval = CMAC_Init (ctx, padded_password, sizeof padded_password,
-                      EVP_aes_256_cbc (), NULL);
+  retval = EVP_EncryptInit_ex (cctx.get (), EVP_aes_256_ecb (), nullptr,
+                               reinterpret_cast<const uint8_t *>(padded_password),
+                               nullptr);
   Rf_assert (retval == 1);
+  EVP_CIPHER_CTX_set_padding (cctx.get (), 0);
 
-  retval = CMAC_Update (ctx, fixed, sizeof fixed);
+  /* Subkeys: sub = AES(0), doubled in GF(2^128) twice. The first doubling is
+   the subkey for a complete last block, the second one for an incomplete
+   last block. Only the latter is needed. */
+  memset (block, 0, sizeof block);
+  retval = EVP_EncryptUpdate (cctx.get (), sub, &outlen, block, 16);
   Rf_assert (retval == 1);
+  Rf_assert (outlen == 16);
 
-  cmac_len = sizeof cmac;
-  retval = CMAC_Final (ctx, cmac, &cmac_len);
+  for (int d = 0; d < 2; ++d) {
+    uint8_t const msb = static_cast<uint8_t>(sub[0] >> 7);
+    for (int i = 0; i < 15; ++i)
+      sub[i] = static_cast<uint8_t>((sub[i] << 1) | (sub[i + 1] >> 7));
+    sub[15] = static_cast<uint8_t>(sub[15] << 1);
+    if (msb)
+      sub[15] = static_cast<uint8_t>(sub[15] ^ 0x87);
+  }
+
+  /* All complete blocks of fixed are chained. */
+  uint8_t chain[16];
+  memset (chain, 0, sizeof chain);
+
+  size_t const nblocks = sizeof fixed / 16;
+  for (size_t b = 0; b < nblocks; ++b) {
+    for (size_t i = 0; i < 16; ++i)
+      block[i] = static_cast<uint8_t>(chain[i] ^ fixed[b * 16 + i]);
+
+    retval = EVP_EncryptUpdate (cctx.get (), chain, &outlen, block, 16);
+    Rf_assert (retval == 1);
+    Rf_assert (outlen == 16);
+  }
+
+  /* The incomplete last block is padded with 0x80 and zeros. */
+  size_t const rest = sizeof fixed - nblocks * 16;
+  memset (block, 0, sizeof block);
+  memcpy (block, fixed + nblocks * 16, rest);
+  block[rest] = 0x80;
+
+  for (size_t i = 0; i < 16; ++i)
+    block[i] = static_cast<uint8_t>(block[i] ^ chain[i] ^ sub[i]);
+
+  retval = EVP_EncryptUpdate (cctx.get (), cmac, &outlen, block, 16);
   Rf_assert (retval == 1);
-  Rf_assert (cmac_len == 16);
+  Rf_assert (outlen == 16);
 
   /* The key is the cmac repeated twice. */
   memcpy(key, cmac, 16);
@@ -98,11 +144,14 @@ init(const char *password, const uint8_t ciphertext[16], AES_KEY *aes)
 
   /* Use key to initialize AES. */
   Rf_assert (sizeof key == 32);
-  retval = AES_set_decrypt_key (key, sizeof key * 8, aes);
-  Rf_assert (retval >= 0);
+  retval = EVP_DecryptInit_ex (aes, EVP_aes_256_ecb (), nullptr, key, nullptr);
+  Rf_assert (retval == 1);
+  EVP_CIPHER_CTX_set_padding (aes, 0);
 
   /* Check for magic number "$FL" always present in SPSS .sav file. */
-  AES_ecb_encrypt (ciphertext, plaintext, aes, AES_DECRYPT);
+  retval = EVP_DecryptUpdate (aes, plaintext, &outlen, ciphertext, 16);
+  Rf_assert (retval == 1);
+  Rf_assert (outlen == 16);
   return !memcmp (plaintext, "$FL", 3);
 }
 
