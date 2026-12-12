@@ -435,7 +435,7 @@ inline std::string writestr(std::string mystring, bool slash) {
 
   std::string val;
 
-  val += pnum1(mystring.size());
+  val += pnum1(static_cast<int32_t>(mystring.size()));
   val += "/";
   val += mystring;
 
@@ -455,7 +455,7 @@ inline T Riconv(T &mystring, std::string &encStr) {
   if (encStr.compare(empty) != 0) {
 
     Rcpp::Environment base("package:base");
-    Rcpp::Function iconv = base["iconv"];
+    Rcpp::Function iconv(base.get("iconv"));
 
     mystring = Rcpp::as<T>(
       iconv(mystring, Rcpp::Named("from", encStr), Rcpp::Named("to",""))
@@ -474,7 +474,7 @@ inline T Riconv2(T &mystring, std::string &encStr) {
   if (encStr.compare(empty) != 0) {
 
     Rcpp::Environment base("package:base");
-    Rcpp::Function iconv = base["iconv"];
+    Rcpp::Function iconv(base.get("iconv"));
 
     mystring = Rcpp::as<T>(
       iconv(mystring, Rcpp::Named("from", ""), Rcpp::Named("to",encStr))
@@ -514,7 +514,7 @@ inline std::string b30str (std::string &val_s) {
 }
 
 inline int32_t b30int (std::string &val_s) {
-  return std::strtol(val_s.c_str(), NULL, 30);
+  return static_cast<int32_t>(std::strtol(val_s.c_str(), NULL, 30));
 }
 
 #endif

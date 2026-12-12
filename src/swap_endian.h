@@ -1,8 +1,8 @@
 #ifndef SWAP_ENDIAN
 #define SWAP_ENDIAN
 
-/*#include <stdint.h>*/
-#include <typeinfo>
+#include <stdint.h>
+#include <string.h>
 
 #define GCC_VERSION (__GNUC__ * 10000 \
 + __GNUC_MINOR__ * 100                \
@@ -16,44 +16,51 @@ static inline unsigned short __builtin_bswap16(unsigned short a)
 }
 #endif
 
+/* Only the exact fixed width types are swapped. All other types are returned
+ as they are. */
 template <typename T>
 T swap_endian(T t) {
-  if (typeid(T) == typeid(int16_t))
-    return __builtin_bswap16(t);
-  if (typeid(T) == typeid(uint16_t))
-    return __builtin_bswap16(t);
+  return t;
+}
 
-  if (typeid(T)  == typeid(int32_t))
-    return __builtin_bswap32(t);
-  if (typeid(T)  == typeid(uint32_t))
-    return __builtin_bswap32(t);
+inline int16_t swap_endian(int16_t t) {
+  return static_cast<int16_t>(__builtin_bswap16(static_cast<uint16_t>(t)));
+}
 
-  if (typeid(T)  == typeid(int64_t))
-    return __builtin_bswap64(t);
-  if (typeid(T)  == typeid(uint64_t))
-    return __builtin_bswap64(t);
+inline uint16_t swap_endian(uint16_t t) {
+  return __builtin_bswap16(t);
+}
 
-  union v {
-    double      d;
-    float       f;
-    uint32_t    i32;
-    uint64_t    i64;
-  } val;
+inline int32_t swap_endian(int32_t t) {
+  return static_cast<int32_t>(__builtin_bswap32(static_cast<uint32_t>(t)));
+}
 
-  if (typeid(T) == typeid(float)){
-    val.f = t;
-    val.i32 = __builtin_bswap32(val.i32);
-    return val.f;
-  }
+inline uint32_t swap_endian(uint32_t t) {
+  return __builtin_bswap32(t);
+}
 
-  if (typeid(T) == typeid(double)){
-    val.d = t;
-    val.i64 = __builtin_bswap64(val.i64);
-    return val.d;
-  }
+inline int64_t swap_endian(int64_t t) {
+  return static_cast<int64_t>(__builtin_bswap64(static_cast<uint64_t>(t)));
+}
 
-  else
-    return t;
+inline uint64_t swap_endian(uint64_t t) {
+  return __builtin_bswap64(t);
+}
+
+inline float swap_endian(float t) {
+  uint32_t i = 0;
+  memcpy(&i, &t, sizeof i);
+  i = __builtin_bswap32(i);
+  memcpy(&t, &i, sizeof t);
+  return t;
+}
+
+inline double swap_endian(double t) {
+  uint64_t i = 0;
+  memcpy(&i, &t, sizeof i);
+  i = __builtin_bswap64(i);
+  memcpy(&t, &i, sizeof t);
+  return t;
 }
 
 #endif
