@@ -28,8 +28,27 @@
 #'@param convert_dates _logical_. Should dates be converted on the fly?
 #'@param add_rownames _logical._ If `TRUE`, the first column will be
 #'  used as rownames. Variable will be dropped afterwards.
+#'@param select_rows _integer_ the rows to read. Rows are returned sorted and
+#'  once, even if they are selected twice. `0` selects no rows, which returns
+#'  the variables and their attributes only. Rows after the last selected one
+#'  are not read. Numbers larger than the number of rows are ignored.
+#'@param select_cols _character_ names or _integer_ positions of the variables
+#'  to read. A name like `"a:c"` selects all variables from `a` to `c`. The
+#'  variables are returned in the order of the file. Variables that are not
+#'  selected are skipped while reading.
+#'@param missing_type _logical_ if `TRUE` the attribute `missing` is added. It
+#'  is a list with one vector for every variable. The vectors are `NA` for
+#'  values which are not missing and otherwise contain the kind of the missing
+#'  value: `0` for the system missing value, `1` to `3` for the first to third
+#'  of the discrete user defined missing values and `4` for values of a range
+#'  of missing values. The vector is `NULL` for strings without user defined
+#'  missing values. With `use_missings = FALSE` the values are not replaced,
+#'  but the attribute is still created.
 #'@param pass _character_. If encrypted sav should be imported, this is a
 #' maximum of ten character encryption key.
+#'@param .fieldmap _logical_ for internal use. If `TRUE` the attribute
+#'  `fieldmap` is added. It holds the fields of the file that belong to every
+#'  variable and is needed to resolve `select_cols`.
 #'
 #'@details SPSS files are widely available, though for R long time only foreign
 #' and memisc provided functions to import sav-files. Lately haven joined.
@@ -93,7 +112,9 @@
 read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
                      encoding = TRUE, from_encoding = NULL, use_missings = TRUE,
                      debug = FALSE, override = FALSE, convert_dates = TRUE,
-                     add_rownames = FALSE, pass) {
+                     add_rownames = FALSE, pass, select_rows = NULL,
+                     select_cols = NULL, missing_type = FALSE,
+                     .fieldmap = FALSE) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -127,16 +148,89 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
   if (encoding == FALSE)
     encStr <- "NA"
 
+  # rows are zero based and sorted. -1 selects no rows
+  selrows <- numeric(0)
+
+  if (!is.null(select_rows)) {
+
+    if (!is.numeric(select_rows) || anyNA(select_rows) || any(select_rows < 0))
+      stop("select_rows must be non negative numbers")
+
+    select_rows <- sort(unique(trunc(select_rows)))
+    select_rows <- select_rows[select_rows >= 1]
+
+    selrows <- if (length(select_rows)) select_rows - 1 else -1
+  }
+
+  # the variables are selected by the final names and positions. A file with
+  # long strings has more variables than columns, so the variables of every
+  # column are looked up in a first read of the dictionary
+  selcols <- NULL
+  selfields <- integer(0)
+
+  if (!is.null(select_cols)) {
+
+    if (missing(pass)) {
+      info <- read_sav(filepath, convert_factors = FALSE, convert_dates = FALSE,
+                       use_missings = FALSE, encoding = encoding,
+                       from_encoding = from_encoding, override = TRUE,
+                       select_rows = 0, .fieldmap = TRUE)
+    } else {
+      info <- read_sav(filepath, convert_factors = FALSE, convert_dates = FALSE,
+                       use_missings = FALSE, encoding = encoding,
+                       from_encoding = from_encoding, override = TRUE,
+                       pass = pass, select_rows = 0, .fieldmap = TRUE)
+    }
+
+    allnams <- names(info)
+
+    if (is.numeric(select_cols)) {
+
+      if (anyNA(select_cols) || any(select_cols < 1) ||
+          any(select_cols > length(allnams)))
+        stop("select_cols must be positions of the variables")
+
+      selcols <- trunc(select_cols)
+
+    } else if (is.character(select_cols)) {
+
+      selcols <- integer(0)
+
+      for (sc in select_cols) {
+
+        pos <- match(sc, allnams)
+
+        if (is.na(pos) && grepl(":", sc, fixed = TRUE)) {
+          ends <- match(strsplit(sc, ":", fixed = TRUE)[[1]], allnams)
+          if (length(ends) == 2L && !anyNA(ends))
+            pos <- seq(ends[1], ends[2])
+        }
+
+        if (anyNA(pos))
+          stop("select_cols: no variable ", sc)
+
+        selcols <- c(selcols, pos)
+      }
+
+    } else {
+      stop("select_cols must be names or positions of variables")
+    }
+
+    selcols <- sort(unique(selcols))
+    selfields <- as.integer(unlist(attr(info, "fieldmap")[selcols])) - 1L
+  }
+
   if (missing(pass)) {
     # import data using an rcpp routine
-    data <- readsav(filepath, debug, encStr, ownEnc)
+    data <- readsav(filepath, debug, encStr, ownEnc, selrows, selfields)
   } else {
 
     if (nchar(pass) > 10) {
       warning("pass longer than 10 characters. most likely unwanted")
     }
 
-    data <- readencrypted(filepath, debug, encStr, ownEnc, pass)
+    data <- readencrypted(filepath, debug, encStr, ownEnc, pass, selrows,
+                          selfields)
   }
 
   attribs <- attributes(data)
@@ -161,69 +255,66 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
   if (NROW(data) == 0)
     use_missings <- FALSE
 
-  # convert NAs by missing information provided by SPSS.
-  # these are just different missing values in Stata and NA in R.
-  if (use_missings) {
+  # convert NAs by missing information provided by SPSS. The kind of every
+  # missing value is kept if requested: 0 system missing, 1 to 3 discrete user
+  # defined values, 4 a value in a range.
+  mtype <- NULL
+
+  if (missing_type) {
+    mtype <- vector("list", NCOL(data))
+    for (j in seq_len(NCOL(data))) {
+      if (is.numeric(data[[j]])) {
+        mtype[[j]] <- rep(NA_integer_, NROW(data))
+        mtype[[j]][is.na(data[[j]])] <- 0L
+      }
+    }
+  }
+
+  if (use_missings || missing_type) {
     if (!identical(attribs$missings, list())) {
 
       mvtab <- attribs$missings
       missinfo <- varmat[, 3]
       missinfo <- which(missinfo %in% missinfo[missinfo != 0])
 
-
       for (i in seq_along(mvtab)) {
+
         mvtabi <- mvtab[[i]]
-        missinf <- missinfo[i]
+        col <- missinfo[i]
+        nmiss <- as.numeric(mvtabi[1])
+        vals <- mvtabi[-1]
+        x <- data[[col]]
 
-        if (mvtabi[1] == 1) {
-          naval <- mvtabi[2]
+        kind <- integer(length(x))
 
-          data[missinf][data[missinf] == naval] <- NA
+        if (nmiss > 0) {
+          m <- match(x, vals)
+          kind <- ifelse(is.na(m), 0L, as.integer(m))
+        } else if (nmiss == -2) {
+          x1 <- as.numeric(vals[1])
+          x2 <- as.numeric(vals[2])
+          kind[!is.na(x) & x >= x1 & x <= x2] <- 4L
+        } else if (nmiss == -3) {
+          x1 <- as.numeric(vals[1])
+          x2 <- as.numeric(vals[2])
+          kind[!is.na(x) & x >= x1 & x <= x2] <- 4L
+          kind[!is.na(x) & x == as.numeric(vals[3])] <- 1L
         }
 
-        if (mvtabi[1] == 2) {
-          naval1 <- mvtabi[2]
-          naval2 <- mvtabi[3]
+        ismiss <- kind != 0L
 
-          data[missinf][data[missinf] == naval1 |
-                          data[missinf] == naval2] <- NA
+        if (missing_type) {
+          if (is.null(mtype[[col]]))
+            mtype[[col]] <- rep(NA_integer_, NROW(data))
+          mtype[[col]][ismiss] <- kind[ismiss]
         }
 
-        if (mvtabi[1] == 3) {
-          naval1 <- mvtabi[2]
-          naval2 <- mvtabi[3]
-          naval3 <- mvtabi[4]
-
-          data[missinf][data[missinf] == naval1 |
-                          data[missinf] == naval2 | data[missinf] == naval3] <- NA
-        }
-
-
-        if (mvtabi[1] == -2) {
-          # range
-
-          minval <- mvtabi[2]
-          maxval <- mvtabi[3]
-
-          data[missinf][data[missinf] >= minval &
-                          data[missinf] <= maxval] <- NA
-
-        }
-
-        if (mvtabi[1] == -3) {
-          # range + descrete
-
-          minval <- mvtabi[2]
-          maxval <- mvtabi[3]
-          naval  <- mvtabi[4]
-
-          data[missinf][(data[missinf] >= minval &
-                           data[missinf] <= maxval) | data[missinf] == naval] <- NA
-
+        if (use_missings && any(ismiss)) {
+          x[ismiss] <- NA
+          data[[col]] <- x
         }
       }
     }
-
   }
 
   labnames <- attribs$haslabel
@@ -320,6 +411,9 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
   }
 
 
+  # the variables of every column. More than one for long strings
+  fmap <- as.list(seq_len(NCOL(data)))
+
   # contains varname and absolute length eg
   # A258=00258
   longstring <- attribs$longstring
@@ -377,6 +471,12 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
 
       data[[p]] <- merged
 
+      fmap[[p]] <- unlist(fmap[pos])
+      fmap  <- fmap[-pos[-1]]
+
+      if (!is.null(mtype))
+        mtype <- mtype[-pos[-1]]
+
       data   <- data[-pos[-1]]
       nams   <- nams[-pos[-1]]
       varmat <- varmat[-pos[-1], , drop = FALSE]
@@ -430,7 +530,7 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
   # again here, because longvarnames has been set and longmissing refers to
   # longvarnames. previous use_missings refered to varmat using default
   # varnames
-  if (use_missings) {
+  if (use_missings || missing_type) {
 
     longmiss <- attribs$longmissing
 
@@ -448,9 +548,16 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
           next
         }
 
-        ismiss <- data[[col]] %in% longmiss[[mvar]]
+        m <- match(data[[col]], longmiss[[mvar]])
+        ismiss <- !is.na(m)
 
-        data[[col]][ismiss] <- NA
+        if (missing_type) {
+          mtype[[col]] <- rep(NA_integer_, NROW(data))
+          mtype[[col]][ismiss] <- m[ismiss]
+        }
+
+        if (use_missings)
+          data[[col]][ismiss] <- NA
       }
     }
 
@@ -511,6 +618,41 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
     }
   }
 
+  # the variables that are not selected were not read
+  if (!is.null(selcols)) {
+
+    haschars <- varmat[, 3] != 0
+    keepmiss <- cumsum(haschars)[selcols][haschars[selcols]]
+
+    data <- data[selcols]
+    varmat <- varmat[selcols, , drop = FALSE]
+
+    if (!is.null(disppar))
+      disppar <- disppar[selcols, , drop = FALSE]
+
+    if (length(val.labels) == length(haschars))
+      val.labels <- val.labels[selcols]
+
+    if (!is.null(mtype))
+      mtype <- mtype[selcols]
+
+    if (length(attribs$missings))
+      attribs$missings <- attribs$missings[keepmiss]
+
+    keepnames <- toupper(names(data))
+
+    if (length(attribs$longmissing))
+      attribs$longmissing <-
+        attribs$longmissing[toupper(names(attribs$longmissing)) %in% keepnames]
+
+    if (length(attribs$longlabel))
+      attribs$longlabel <-
+        attribs$longlabel[toupper(names(attribs$longlabel)) %in% keepnames]
+  }
+
+  if (!is.null(mtype))
+    names(mtype) <- names(data)
+
   # prepare for return
   attr(data, "datalabel") <- attribs$datalabel
   attr(data, "datestamp") <- attribs$datestamp
@@ -526,6 +668,10 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
   attr(data, "var.label") <- val.labels
   attr(data, "longlabel") <- attribs$longlabel
   attr(data, "missings")  <- attribs$missings
+  if (!is.null(mtype))
+    attr(data, "missing") <- mtype
+  if (.fieldmap)
+    attr(data, "fieldmap") <- fmap
   attr(data, "lmissing")  <- attribs$longmissing
   attr(data, "endian")    <- attribs$endian
   attr(data, "cflag")     <- attribs$cflag
@@ -553,10 +699,13 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
 read.sav <- function(file, convert.factors = TRUE, generate.factors = TRUE,
                      encoding = TRUE, fromEncoding = NULL, use.missings = TRUE,
                      debug = FALSE, override = FALSE, convert.dates = TRUE,
-                     add.rownames = FALSE, pass) {
+                     add.rownames = FALSE, pass, select_rows = NULL,
+                     select_cols = NULL, missing_type = FALSE) {
   read_sav(file, convert_factors = convert.factors,
            generate_factors = generate.factors, encoding = encoding,
            from_encoding = fromEncoding, use_missings = use.missings,
            debug = debug, override = override, convert_dates = convert.dates,
-           add_rownames = add.rownames, pass = pass)
+           add_rownames = add.rownames, pass = pass,
+           select_rows = select_rows, select_cols = select_cols,
+           missing_type = missing_type)
 }

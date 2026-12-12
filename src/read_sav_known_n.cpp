@@ -71,7 +71,7 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
                        int64_t nmax, SavColumns const& cols,
                        Recoder const& rec, int64_t& replaced) {
 
-  int32_t const kv = cols.kv;
+  size_t const kv = static_cast<size_t>(cols.kv);
   bool const fill = !cols.col.empty();
   int64_t nn = 0;
 
@@ -82,7 +82,7 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
 
     // the bytes of a row
     int64_t rowbytes = 0;
-    for (int32_t k = 0; k < kv; ++k)
+    for (size_t k = 0; k < kv; ++k)
       rowbytes += cols.width[k] == 0 ? 8 : 8 * cols.pieces[k];
 
     if (!fill) {
@@ -90,26 +90,48 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
       return std::min(rows, nmax);
     }
 
-    for (; nn < nmax; ++nn) {
+    size_t ri = 0;
 
-      for (int32_t k = 0; k < kv; ++k) {
+    for (int64_t row = 0; nn < nmax; ++row) {
+
+      bool store = true;
+
+      if (cols.rowsel) {
+        if (ri >= cols.rows.size())
+          break;
+        store = cols.rows[ri] == row;
+      }
+
+      if (!store) {
+        if (!src.ensure(static_cast<size_t>(rowbytes)))
+          return nn;
+        src.skip(static_cast<size_t>(rowbytes));
+        continue;
+      }
+
+      for (size_t k = 0; k < kv; ++k) {
+
+        bool const use = cols.sel.empty() || cols.sel[k] != 0;
 
         if (cols.width[k] == 0) {
 
           if (!src.ensure(8))
             return nn;
 
-          double val;
-          memcpy(&val, src.data(), 8);
+          if (use) {
+            double val;
+            memcpy(&val, src.data(), 8);
+            if (swapit)
+              val = swap_endian(val);
+
+            // Not sure why, but -DBL_MAX is a missing in some sav-files
+            if (val < cols.lowest || val > cols.highest || val == -DBL_MAX)
+              val = NA_REAL;
+
+            REAL(cols.col[k])[nn] = val;
+          }
+
           src.skip(8);
-          if (swapit)
-            val = swap_endian(val);
-
-          // Not sure why, but -DBL_MAX is a missing in some sav-files
-          if (val < cols.lowest || val > cols.highest || val == -DBL_MAX)
-            val = NA_REAL;
-
-          REAL(cols.col[k])[nn] = val;
 
         } else {
 
@@ -118,13 +140,18 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
           if (!src.ensure(bytes))
             return nn;
 
-          SET_STRING_ELT(cols.col[k], nn,
-                         make_cell(reinterpret_cast<const char*>(src.data()),
-                                   bytes, static_cast<size_t>(cols.width[k]),
-                                   cols.keep[k], rec, replaced));
+          if (use)
+            SET_STRING_ELT(cols.col[k], nn,
+                           make_cell(reinterpret_cast<const char*>(src.data()),
+                                     bytes, static_cast<size_t>(cols.width[k]),
+                                     cols.keep[k], rec, replaced));
           src.skip(bytes);
         }
       }
+
+      ++nn;
+      if (cols.rowsel)
+        ++ri;
     }
 
     return nn;
@@ -152,9 +179,20 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
     }
   };
 
+  size_t ri = 0;
+  int64_t row = 0;
+
   while (nn < nmax && !eof) {
 
-    int32_t k = 0;
+    bool store = true;
+
+    if (cols.rowsel) {
+      if (ri >= cols.rows.size())
+        break;
+      store = cols.rows[ri] == row;
+    }
+
+    size_t k = 0;
 
     for (; k < kv; ++k) {
 
@@ -185,7 +223,7 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
             val = NA_REAL;
         }
 
-        if (fill)
+        if (fill && store && (cols.sel.empty() || cols.sel[k] != 0))
           REAL(cols.col[k])[nn] = val;
 
       } else {
@@ -222,7 +260,7 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
         if (eof)
           break;
 
-        if (fill)
+        if (fill && store && (cols.sel.empty() || cols.sel[k] != 0))
           SET_STRING_ELT(cols.col[k], nn,
                          na ? NA_STRING :
                          make_cell(sbuf.data(), sbuf.size(),
@@ -231,8 +269,14 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
       }
     }
 
-    if (k == kv)
-      ++nn;
+    if (k == kv) {
+      ++row;
+      if (store) {
+        ++nn;
+        if (cols.rowsel)
+          ++ri;
+      }
+    }
   }
 
   return nn;

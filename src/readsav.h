@@ -19,6 +19,7 @@
 #define READSAV_H
 
 Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
-             std::string const ownEnc);
+             std::string const ownEnc, Rcpp::NumericVector selrows,
+             Rcpp::IntegerVector selfields);
 
 #endif

@@ -34,8 +34,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readencrypted
-Rcpp::List readencrypted(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, std::string const pass);
-RcppExport SEXP _readspss_readencrypted(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP passSEXP) {
+Rcpp::List readencrypted(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, std::string const pass, Rcpp::NumericVector selrows, Rcpp::IntegerVector selfields);
+RcppExport SEXP _readspss_readencrypted(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP passSEXP, SEXP selrowsSEXP, SEXP selfieldsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -44,7 +44,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type encStr(encStrSEXP);
     Rcpp::traits::input_parameter< std::string const >::type ownEnc(ownEncSEXP);
     Rcpp::traits::input_parameter< std::string const >::type pass(passSEXP);
-    rcpp_result_gen = Rcpp::wrap(readencrypted(filePath, debug, encStr, ownEnc, pass));
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type selrows(selrowsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type selfields(selfieldsSEXP);
+    rcpp_result_gen = Rcpp::wrap(readencrypted(filePath, debug, encStr, ownEnc, pass, selrows, selfields));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -63,8 +65,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readsav
-Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc);
-RcppExport SEXP _readspss_readsav(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP) {
+Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, Rcpp::NumericVector selrows, Rcpp::IntegerVector selfields);
+RcppExport SEXP _readspss_readsav(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP selrowsSEXP, SEXP selfieldsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -72,7 +74,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type debug(debugSEXP);
     Rcpp::traits::input_parameter< std::string >::type encStr(encStrSEXP);
     Rcpp::traits::input_parameter< std::string const >::type ownEnc(ownEncSEXP);
-    rcpp_result_gen = Rcpp::wrap(readsav(filePath, debug, encStr, ownEnc));
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type selrows(selrowsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type selfields(selfieldsSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsav(filePath, debug, encStr, ownEnc, selrows, selfields));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -107,9 +111,9 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_readspss_boost_split", (DL_FUNC) &_readspss_boost_split, 1},
     {"_readspss_fast_factor", (DL_FUNC) &_readspss_fast_factor, 2},
-    {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 5},
+    {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 7},
     {"_readspss_readpor", (DL_FUNC) &_readspss_readpor, 4},
-    {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 4},
+    {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 6},
     {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 2},
     {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 7},
     {NULL, NULL, 0}

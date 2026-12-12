@@ -30,11 +30,13 @@ fast_factor <- function(x, y) {
 #' @param encStr encoding string
 #' @param ownEnc encoding provided by localeToCharset
 #' @param pass passkey required for encoding
+#' @param selrows sorted zero based rows to read, all if empty
+#' @param selfields zero based variables to read, all if empty
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readencrypted <- function(filePath, debug, encStr, ownEnc, pass) {
-    .Call(`_readspss_readencrypted`, filePath, debug, encStr, ownEnc, pass)
+readencrypted <- function(filePath, debug, encStr, ownEnc, pass, selrows, selfields) {
+    .Call(`_readspss_readencrypted`, filePath, debug, encStr, ownEnc, pass, selrows, selfields)
 }
 
 #' Reads the binary SPSS file
@@ -56,11 +58,13 @@ readpor <- function(filePath, debug, encStr, override) {
 #' @param debug print debug information
 #' @param encStr encoding string
 #' @param ownEnc encoding provided by localeToCharset
+#' @param selrows sorted zero based rows to read, all if empty
+#' @param selfields zero based variables to read, all if empty
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readsav <- function(filePath, debug, encStr, ownEnc) {
-    .Call(`_readspss_readsav`, filePath, debug, encStr, ownEnc)
+readsav <- function(filePath, debug, encStr, ownEnc, selrows, selfields) {
+    .Call(`_readspss_readsav`, filePath, debug, encStr, ownEnc, selrows, selfields)
 }
 
 #' writes the binary SPSS file

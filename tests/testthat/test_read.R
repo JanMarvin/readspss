@@ -464,3 +464,91 @@ test_that("text is returned as UTF-8", {
   res <- read_sav(tmp, from_encoding = "CP1252")
   expect_false(identical(res$a[1], dd$a[1]))
 })
+
+test_that("rows and variables can be selected", {
+
+  fl <- system.file("extdata", "testdata.sav", package = "readspss")
+  full <- read_sav(fl)
+
+  # generated factor levels depend on the values that are read
+  full <- read_sav(fl, convert_factors = FALSE)
+  nr <- nrow(full)
+  rows <- c(nr, 2, 2, 1, nr + 5)
+
+  expect_equal(nrow(read_sav(fl, select_rows = 0)), 0L)
+  expect_equal(names(read_sav(fl, select_rows = 0)), names(full))
+
+  got <- read_sav(fl, select_rows = rows, convert_factors = FALSE)
+  ex <- full[c(1, 2, nr), ]
+  rownames(got) <- NULL
+  rownames(ex) <- NULL
+  expect_equal(got, ex, ignore_attr = TRUE)
+
+  pos <- c(3, 1, 3)
+  got <- read_sav(fl, select_cols = pos, convert_factors = FALSE)
+  expect_equal(names(got), names(full)[c(1, 3)])
+  expect_equal(got[[1]], full[[1]])
+  expect_equal(nrow(attr(got, "varmatrix")), 2L)
+
+  got <- read_sav(fl, select_cols = names(full)[c(2, 3)], select_rows = 2:3,
+                  convert_factors = FALSE)
+  expect_equal(names(got), names(full)[2:3])
+  expect_equal(got[[1]], full[[2]][2:3])
+
+  got <- read_sav(fl, select_cols = paste(names(full)[2], names(full)[4], sep = ":"),
+                  convert_factors = FALSE)
+  expect_equal(names(got), names(full)[2:4])
+
+  expect_error(read_sav(fl, select_cols = "nope"), "no variable")
+  expect_error(read_sav(fl, select_cols = 1000), "positions")
+  expect_error(read_sav(fl, select_rows = -1), "non negative")
+
+  # the dotted name passes the arguments on
+  expect_equal(read.sav(fl, select_cols = 1:2, select_rows = 1:2),
+               read_sav(fl, select_cols = 1:2, select_rows = 1:2))
+
+  # long strings are one variable, however many parts they have
+  nams <- names(full)
+  ls <- which(nams == "string_500")
+  got <- read_sav(fl, select_cols = "string_500", convert_factors = FALSE)
+  expect_equal(got[[1]], full[[ls]])
+})
+
+test_that("the kind of the missing values is returned", {
+
+  fl <- system.file("extdata", "electric.sav", package = "readspss")
+
+  raw <- read_sav(fl, use_missings = FALSE, convert_factors = FALSE)
+  got <- read_sav(fl, missing_type = TRUE, convert_factors = FALSE)
+
+  mt <- attr(got, "missing")
+  expect_equal(names(mt), names(got))
+  expect_equal(length(mt[[1]]), nrow(got))
+
+  defs <- attr(raw, "missings")
+  vm <- attr(raw, "varmatrix")
+  col <- which(vm[, 3] != 0)[1]
+  vals <- defs[[1]][-1]
+
+  expect_equal(which(!is.na(mt[[col]])), which(raw[[col]] %in% vals))
+  expect_equal(mt[[col]][!is.na(mt[[col]])],
+               match(raw[[col]], vals)[!is.na(mt[[col]])])
+  expect_equal(is.na(got[[col]]), !is.na(mt[[col]]) | is.na(raw[[col]]))
+
+  # the values stay if they are not converted
+  got <- read_sav(fl, missing_type = TRUE, use_missings = FALSE,
+                  convert_factors = FALSE)
+  expect_equal(got[[col]], raw[[col]])
+  expect_equal(which(!is.na(attr(got, "missing")[[col]])),
+               which(raw[[col]] %in% vals))
+
+  # the ranges and discrete values of the writer
+  d <- data.frame(x = c(1, 2, 3, 4, 5, NA))
+  tmp <- tempfile(fileext = ".sav")
+  write_sav(d, tmp, missings = list(x = list(range = c(4, 5), value = 2)))
+  got <- read_sav(tmp, missing_type = TRUE)
+  expect_equal(attr(got, "missing")$x, c(NA, 1L, NA, 4L, 4L, 0L))
+  expect_equal(got$x, c(1, NA, 3, NA, NA, NA))
+
+  expect_null(attr(read_sav(fl), "missing", exact = TRUE))
+})

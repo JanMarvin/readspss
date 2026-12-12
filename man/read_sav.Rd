@@ -16,7 +16,11 @@ read_sav(
   override = FALSE,
   convert_dates = TRUE,
   add_rownames = FALSE,
-  pass
+  pass,
+  select_rows = NULL,
+  select_cols = NULL,
+  missing_type = FALSE,
+  .fieldmap = FALSE
 )
 
 read.sav(
@@ -30,7 +34,10 @@ read.sav(
   override = FALSE,
   convert.dates = TRUE,
   add.rownames = FALSE,
-  pass
+  pass,
+  select_rows = NULL,
+  select_cols = NULL,
+  missing_type = FALSE
 )
 }
 \arguments{
@@ -71,6 +78,29 @@ used as rownames. Variable will be dropped afterwards.}
 
 \item{pass}{\emph{character}. If encrypted sav should be imported, this is a
 maximum of ten character encryption key.}
+
+\item{select_rows}{\emph{integer} the rows to read. Rows are returned sorted and
+once, even if they are selected twice. \code{0} selects no rows, which returns
+the variables and their attributes only. Rows after the last selected one
+are not read. Numbers larger than the number of rows are ignored.}
+
+\item{select_cols}{\emph{character} names or \emph{integer} positions of the variables
+to read. A name like \code{"a:c"} selects all variables from \code{a} to \code{c}. The
+variables are returned in the order of the file. Variables that are not
+selected are skipped while reading.}
+
+\item{missing_type}{\emph{logical} if \code{TRUE} the attribute \code{missing} is added. It
+is a list with one vector for every variable. The vectors are \code{NA} for
+values which are not missing and otherwise contain the kind of the missing
+value: \code{0} for the system missing value, \code{1} to \code{3} for the first to third
+of the discrete user defined missing values and \code{4} for values of a range
+of missing values. The vector is \code{NULL} for strings without user defined
+missing values. With \code{use_missings = FALSE} the values are not replaced,
+but the attribute is still created.}
+
+\item{.fieldmap}{\emph{logical} for internal use. If \code{TRUE} the attribute
+\code{fieldmap} is added. It holds the fields of the file that belong to every
+variable and is needed to resolve \code{select_cols}.}
 
 \item{convert.factors, generate.factors, fromEncoding, use.missings, convert.dates, add.rownames}{the older names of \code{convert_factors}, \code{generate_factors}, \code{from_encoding},
 \code{use_missings}, \code{convert_dates} and \code{add_rownames}, used by \code{read.sav()}}

@@ -22,6 +22,16 @@
   written straight into the result, compressed zsav files are inflated
   block by block and no longer go through a temporary file.
 
+* `read_sav()` has the new arguments `select_rows` and `select_cols`. Rows
+  and variables that are not selected are skipped while reading and reading
+  ends after the last selected row. This is much faster than reading the
+  whole file and subsetting it.
+
+* `read_sav()` has the new argument `missing_type`. The attribute `missing`
+  holds the kind of every missing value: the system missing value, which
+  of the discrete user defined values or a range. The values can be kept
+  with `use_missings = FALSE`.
+
 * `write_sav()` has the new argument `missings` to define user defined
   missing values of numerics (discrete values, ranges and a range with one
   value) and strings, long strings included. The `lmissing` values of long

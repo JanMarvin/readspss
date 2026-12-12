@@ -109,6 +109,8 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
 //' @param encStr encoding string
 //' @param ownEnc encoding provided by localeToCharset
 //' @param pass passkey required for encoding
+//' @param selrows sorted zero based rows to read, all if empty
+//' @param selfields zero based variables to read, all if empty
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -116,14 +118,16 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
 Rcpp::List readencrypted(const char * filePath, const bool debug,
                          std::string encStr,
                          std::string const ownEnc,
-                         std::string const pass) {
+                         std::string const pass,
+                         Rcpp::NumericVector selrows,
+                         Rcpp::IntegerVector selfields) {
 
   std::string outPath;
   Rcpp::List df;
 
   // encrypt the sav-file
   if (encryptfile(filePath, outPath, pass) == 0) {
-    df = readsav(outPath.c_str(), debug, encStr, ownEnc);
+    df = readsav(outPath.c_str(), debug, encStr, ownEnc, selrows, selfields);
 
     // remove encrypted sav-file
     std::remove(outPath.c_str());

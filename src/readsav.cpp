@@ -32,12 +32,15 @@
 //' @param debug print debug information
 //' @param encStr encoding string
 //' @param ownEnc encoding provided by localeToCharset
+//' @param selrows sorted zero based rows to read, all if empty
+//' @param selfields zero based variables to read, all if empty
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
 // [[Rcpp::export]]
 Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
-             std::string const ownEnc)
+             std::string const ownEnc, Rcpp::NumericVector selrows,
+             Rcpp::IntegerVector selfields)
 {
 
   std::fstream sav;
@@ -76,7 +79,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     std::string const userenc = canonical_encoding(encStr);
 
 
-    std::string spss (8, '\0');
+    std::string spss (static_cast<size_t>(8), '\0');
     spss = readstring(spss, sav);
 
     is_sav  = (spss == "$FL2@(#)");
@@ -92,7 +95,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
 
     if (!is_spss) {
-      std::string fileheader(28, '\0');
+      std::string fileheader(static_cast<size_t>(28), '\0');
       fileheader = readstring(fileheader, sav);
 
       fileheader = spss + fileheader;
@@ -108,14 +111,16 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     //  SPSS DATA FILE
     //  OS
     //  (Software) Version?
-    std::string datalabel (56, '\0');
+    std::string datalabel (static_cast<size_t>(56), '\0');
     datalabel = readstring(datalabel, sav);
 
     // trim additional whitespaces
     trim(datalabel);
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "Datalabel:" << datalabel << std::endl;
+    // #nocov end
 
     // file format? should be 2 or 3
     arch = readbin(arch, sav, swapit);
@@ -123,13 +128,17 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (arch < 2 || arch > 3)
       swapit = true;
 
+    // #nocov start
     if (debug)
       Rprintf("swapit: %d\n", swapit);
+    // #nocov end
 
     k = readbin(k, sav, swapit);
 
+    // #nocov start
     if (debug)
       Rprintf("K: %d \n", k);
+    // #nocov end
 
     // nothing?
     // Number of base 30 digits
@@ -144,8 +153,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     n = readbin((int32_t)n, sav, swapit);
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "N: " << n << std::endl;
+    // #nocov end
 
     int32_t bias = 0; double biasd = 0; // 100: compression bias
     biasd = readbin(biasd, sav, swapit);
@@ -161,14 +172,14 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
                     bias);
 
     // creation date 9 dd_mmm_yy
-    std::string datestamp (9, '\0');
+    std::string datestamp (static_cast<size_t>(9), '\0');
     datestamp = readstring(datestamp, sav);
 
     // creation time 8 hh:mm:ss
-    std::string timestamp (8, '\0');
+    std::string timestamp (static_cast<size_t>(8), '\0');
     timestamp = readstring(timestamp, sav);
 
-    std::string filelabel (67, '\0');
+    std::string filelabel (static_cast<size_t>(67), '\0');
     filelabel = readstring(filelabel, sav);
 
     trim(filelabel);
@@ -177,7 +188,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     uint8_t lablen = 0;
     int32_t rtype = 0;
 
-    std::string name (8, '\0');
+    std::string name (static_cast<size_t>(8), '\0');
 
     int32_t vtype=0, vlflag=0, nmiss=0, nolab = 0;
     int32_t subtyp = 0, size = 0, count = 0;
@@ -203,8 +214,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     rtype = readbin(rtype, sav, swapit);
 
 
+    // #nocov start
     if (debug)
       Rprintf("rtype: %d\n", rtype);
+    // #nocov end
 
     while(rtype < 999)
     {
@@ -223,8 +236,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
       int32_t len = 0, nolabels = 0, lab_id = 0;
 
+      // #nocov start
       if (debug)
         Rprintf("rtype %d ", rtype);
+      // #nocov end
 
       if (rtype == 2) {
 
@@ -276,7 +291,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         vartype.push_back(vtype);
 
 
-        std::string nvarname (8, '\0');
+        std::string nvarname (static_cast<size_t>(8), '\0');
         // read variable name 8 bytes long upercase letters
         nvarname = readstring(nvarname, sav);
 
@@ -326,11 +341,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         // has an additional discrete value.
 
 
+        // #nocov start
         if (debug) {
           Rcpp::Rcout << nvarname << " ";
           Rprintf("nmistype %d ", nmisstype);
           Rprintf("vflag %d\n", vlflag);
         }
+        // #nocov end
 
         // PSPP states that long strings are handled differently
         if (nmisstype > 0) {
@@ -346,10 +363,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           if (vtype != 0)
             noNum = true;
 
-          for (int32_t i = 0; i < nmisstype; ++i) {
+          for (size_t i = 0; i < static_cast<size_t>(nmisstype); ++i) {
 
             if (noNum) {
-              std::string mV (8, '\0');
+              std::string mV (static_cast<size_t>(8), '\0');
               mV = readstring(mV, sav);
 
               rtrim(mV);
@@ -380,8 +397,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         nolab = readbin(nolab, sav, swapit);
 
+        // #nocov start
         if (debug)
           Rprintf("nolab %d", nolab);
+        // #nocov end
 
         // each label is at least 9 bytes: value and length
         if (nolab < 0 ||
@@ -394,7 +413,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         // for some reason codes can be either doubles or strings. since we do
         // not know which we want, we read everything as a string. compare it
         // to figure out, what kind of type we have.
-        for (int32_t i = 0; i < nolab; ++i)
+        for (size_t i = 0; i < static_cast<size_t>(nolab); ++i)
         {
           double coden = 0;
 
@@ -432,7 +451,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             // +1 is whitespace caracter
             lablen = static_cast<uint8_t>((ceil((double)(lablen + 1) / 8) * 8) - 1);
 
-            std::string lab (lablen, '\0');
+            std::string lab (static_cast<size_t>(lablen), '\0');
             lab = readstring(lab, sav);
 
             // the padding is not always blank
@@ -473,7 +492,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         Rcpp::NumericVector haslab(nolabels);
 
 
-        for (int32_t i = 0; i < nolabels; ++i) {
+        for (size_t i = 0; i < static_cast<size_t>(nolabels); ++i) {
           lab_id = readbin(lab_id, sav, swapit); // unk
 
           haslab(i) = lab_id;
@@ -495,10 +514,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
 
         Rcpp::CharacterVector Document(nlines);
-        std::string document (80, '\0');
+        std::string document (static_cast<size_t>(80), '\0');
 
         // Rcpp::Rcout << " --- Documentation --- " << std::endl;
-        for (int32_t i = 0; i < nlines; ++i) {
+        for (size_t i = 0; i < static_cast<size_t>(nlines); ++i) {
           std::string docline = readstring(document, sav);
 
           // if (doenc) docline = Riconv(docline, encStr);
@@ -522,9 +541,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         size   = readbin(size, sav, swapit);
         count  = readbin(count, sav, swapit);
 
+        // #nocov start
         if (debug)
           Rprintf("rtype %d; subtyp %d; size %d; count %d\n",
                   rtype, subtyp, size, count);
+        // #nocov end
 
         if (size < 0 || count < 0 ||
             static_cast<int64_t>(size) * count >
@@ -562,12 +583,14 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           highest = readbin(highest, sav, swapit);  // highest
           lowest = readbin(lowest, sav, swapit);    // lowest
 
+          // #nocov start
           if (debug) {
             Rcpp::Rcout << "\nsysmiss" << sysmiss
                         << "\nhighest " << highest
                         << "\nlowest " << lowest
                         << "\n" << std::endl;
           }
+          // #nocov end
 
           // TODO: is this correct?
           if (std::isnan(sysmiss)) {
@@ -672,7 +695,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             if (len < 0 || len > filesize - static_cast<int64_t>(sav.tellg()))
               Rcpp::stop("Invalid length %d in long value labels.", len);
 
-            std::string vn (len, '\0');
+            std::string vn (static_cast<size_t>(len), '\0');
 
             vn = readstringsize(vn, sav, len);
 
@@ -695,7 +718,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             Rcpp::CharacterVector longv(nvars);
             Rcpp::CharacterVector longl(nvars);
 
-            for (int32_t i = 0; i < nvars; ++i) {
+            for (size_t i = 0; i < static_cast<size_t>(nvars); ++i) {
 
               int32_t len1 = 0, len2 = 0;
 
@@ -705,7 +728,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
                   len1 > filesize - static_cast<int64_t>(sav.tellg()))
                 Rcpp::stop("Invalid length %d in long value labels.", len1);
 
-              std::string val (len1, '\0');
+              std::string val (static_cast<size_t>(len1), '\0');
               val = readstringsize(val, sav, len1);
 
               rtrim(val);
@@ -717,7 +740,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
                   len2 > filesize - static_cast<int64_t>(sav.tellg()))
                 Rcpp::stop("Invalid length %d in long value labels.", len2);
 
-              std::string lab (len2, '\0');
+              std::string lab (static_cast<size_t>(len2), '\0');
               lab = readstringsize(lab, sav, len2);
 
               // Rcpp::Rcout << val << " : "<< lab << std::endl;
@@ -751,7 +774,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             if (len < 0 || len > filesize - static_cast<int64_t>(sav.tellg()))
               Rcpp::stop("Invalid length %d in long missing values.", len);
 
-            std::string vn (len, '\0');
+            std::string vn (static_cast<size_t>(len), '\0');
             vn = readstringsize(vn, sav, len);
 
             int8_t mv = 0;
@@ -767,12 +790,14 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             if (len < 0 || len > filesize - static_cast<int64_t>(sav.tellg()))
               Rcpp::stop("Invalid length %d in long missing values.", len);
 
+            // #nocov start
             if (debug)
               Rprintf("mv %d; len %d\n", mv, len);
+            // #nocov end
 
-            for (int32_t mm = 0; mm < mv; ++mm) {
+            for (size_t mm = 0; mm < static_cast<size_t>(mv); ++mm) {
 
-              std::string val (len, '\0');
+              std::string val (static_cast<size_t>(len), '\0');
               val = readstring(val, sav);
               rtrim(val);
 
@@ -829,8 +854,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     }
 
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "-- end of header" << std::endl;
+    // #nocov end
 
     // A string variable wider than 8 bytes is followed by one continuation
     // record (type -1) for each additional 8 byte slot. Some writers omit
@@ -998,14 +1025,18 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     Rcpp::NumericVector vtyp2 = wrap(vtyp);
     Rcpp::NumericVector res = ceil(vtyp2 / 8);
 
+    // #nocov start
     if (debug) {
       Rcpp::Rcout << vnam << std::endl;
       Rcpp::Rcout << vtyp << std::endl;
       Rcpp::Rcout << res << std::endl;
     }
+    // #nocov end
 
+    // #nocov start
     if (debug)
       Rprintf("-- Start: Data Part \n");
+    // #nocov end
 
     if (kv == 0)
       Rcpp::stop("The file contains no variables.");
@@ -1044,7 +1075,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         bool ok = pos >= 0 && nseg > 1 && pos + nseg <= kv;
 
         for (int64_t sg = 0; ok && sg < nseg; ++sg) {
-          int32_t const w = vtyp[static_cast<size_t>(pos + sg)];
+          int32_t const w = vtyp[static_cast<R_xlen_t>(pos + sg)];
           if (sg < nseg - 1) {
             ok = w == 255;
           } else {
@@ -1112,24 +1143,47 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
                      "number of cases (%d).", n);
     }
 
+    // the variables and rows that are read
+    if (selfields.size() > 0) {
+      cols.sel.assign(static_cast<size_t>(kv), 0);
+      for (R_xlen_t i = 0; i < selfields.size(); ++i) {
+        if (selfields[i] >= 0 && selfields[i] < kv)
+          cols.sel[static_cast<size_t>(selfields[i])] = 1;
+      }
+    }
+
+    int64_t nout = n;
+
+    if (selrows.size() > 0) {
+      cols.rowsel = true;
+      for (R_xlen_t i = 0; i < selrows.size(); ++i) {
+        if (selrows[i] >= 0 && selrows[i] < static_cast<double>(n))
+          cols.rows.push_back(static_cast<int64_t>(selrows[i]));
+      }
+      nout = static_cast<int64_t>(cols.rows.size());
+    }
+
     df = Rcpp::List(kv);
     for (int32_t i = 0; i < kv; ++i)
     {
-      if (vtyp[i] == 0)
-        SET_VECTOR_ELT(df, i, Rcpp::NumericVector(Rcpp::no_init(n)));
-      else
-        SET_VECTOR_ELT(df, i, Rcpp::CharacterVector(Rcpp::no_init(n)));
+      if (vtyp[i] == 0) {
+        Rcpp::NumericVector num(Rcpp::no_init(nout));
+        std::fill(num.begin(), num.end(), NA_REAL);
+        SET_VECTOR_ELT(df, i, num);
+      } else {
+        SET_VECTOR_ELT(df, i, Rcpp::CharacterVector(Rcpp::no_init(nout)));
+      }
       cols.col.push_back(VECTOR_ELT(df, i));
     }
 
-    if (n > 0) {
-      int64_t const got = read_sav_rows(src, swapit, cflag, n, cols, rec, replaced);
+    if (nout > 0) {
+      int64_t const got = read_sav_rows(src, swapit, cflag, nout, cols, rec, replaced);
 
-      if (got < n) {
-        Rcpp::warning("The file contains %d of %d cases.", got, n);
+      if (got < nout) {
+        Rcpp::warning("The file contains %d of %d cases.", got, nout);
 
         for (int32_t i = 0; i < kv; ++i) {
-          for (int64_t r = got; r < n; ++r) {
+          for (int64_t r = got; r < nout; ++r) {
             if (vtyp[i] == 0)
               REAL(cols.col[static_cast<size_t>(i)])[r] = NA_REAL;
             else
@@ -1148,9 +1202,43 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
                     static_cast<int>(replaced), fileenc.c_str());
 
     // encodings without a table are converted by R
-    if (conv.by_iconv() && n > 0) {
+    if (conv.by_iconv() && nout > 0) {
+
+      // the segments of a very long string are cut at a number of bytes, so a
+      // multibyte character can be split. The segments are joined into the
+      // first one before the conversion, the others become empty strings
+      for (size_t first = 0; first < static_cast<size_t>(kv); ++first) {
+        if (keep[first] != 1)
+          continue;
+
+        size_t last = first;
+        while (last < static_cast<size_t>(kv) && keep[last] != 2)
+          ++last;
+
+        bool all = last < static_cast<size_t>(kv);
+        for (size_t sg = first; all && sg <= last; ++sg)
+          all = cols.sel.empty() || cols.sel[sg] != 0;
+
+        if (all) {
+          Rcpp::CharacterVector head(VECTOR_ELT(df, static_cast<int>(first)));
+          for (R_xlen_t row = 0; row < head.size(); ++row) {
+            if (head[row] == NA_STRING)
+              continue;
+            std::string joined(CHAR(head[row]));
+            for (size_t sg = first + 1; sg <= last; ++sg) {
+              Rcpp::CharacterVector part(VECTOR_ELT(df, static_cast<int>(sg)));
+              if (part[row] != NA_STRING)
+                joined += CHAR(part[row]);
+              part[row] = "";
+            }
+            head[row] = joined;
+          }
+        }
+        first = last;
+      }
+
       for (int32_t i = 0; i < kv; ++i) {
-        if (vtyp[i] > 0)
+        if (vtyp[i] > 0 && (cols.sel.empty() || cols.sel[static_cast<size_t>(i)] != 0))
           SET_VECTOR_ELT(df, i, conv(Rcpp::CharacterVector(VECTOR_ELT(df, i))));
       }
     }
@@ -1162,8 +1250,10 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     df.attr("class") = "data.frame";
 
 
+    // #nocov start
     if (debug)
       Rprintf("-- End: Data Part \n");
+    // #nocov end
 
     // close file
     sav.close();

@@ -19,12 +19,18 @@ struct SavColumns {
   // missing value boundaries, bias of compressed values
   double lowest, highest;
   int32_t bias;
+  // 1 for the variables that are read, empty if all are read
+  std::vector<uint8_t> sel;
+  // the rows that are read, sorted and zero based. Only used if rowsel is set
+  std::vector<int64_t> rows;
+  bool rowsel = false;
   // column vectors, null if only counting
   std::vector<SEXP> col;
 };
 
 /* Reads the data section. Counts the rows if no columns are given. Returns the
- * number of rows read, at most nmax. replaced counts the strings with invalid
+ * number of rows read, at most nmax. If
+ * rowsel is set only the rows listed in rows are stored. replaced counts the strings with invalid
  * bytes. */
 int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
                        int64_t nmax, SavColumns const& cols,
