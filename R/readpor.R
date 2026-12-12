@@ -300,6 +300,7 @@ read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
 
   attr(data, "labtab") <- labtab
   attr(data, "label") <- label
+  attr(data, "var.label") <- label
 
   if (add.rownames) {
     rownames(data) <- data[[1]]

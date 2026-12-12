@@ -1,3 +1,12 @@
+# readspss 0.21
+
+## Bug fixes
+
+* `read.por()` now converts date and time variables for every variable, not
+  only when the last variable carries a date format, and exposes the
+  variable labels as the `var.label` attribute. Date and time formats of
+  files written by older software are recognized.
+
 # readspss 0.20
 
 ## Bug fixes
