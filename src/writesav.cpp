@@ -118,7 +118,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
     // rtype 2 -----------------------------------------------------------------
     // start variable part
-    for (int i = 0; i < info.vartypes.size(); ++i) {
+    for (int32_t i = 0; i < info.vartypes.size(); ++i) {
       rtype = 2;
       writebin(rtype, sav, swapit);
 
@@ -242,7 +242,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
       int32_t nolabels = static_cast<int32_t>(info.haslabel.size());
 
-      for (int i = 0; i < nolabels; ++i) {
+      for (int32_t i = 0; i < nolabels; ++i) {
 
         rtype = 3;
         writebin(rtype, sav, swapit);
@@ -254,7 +254,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         int32_t nolab = static_cast<int32_t>(code.size());
         writebin(nolab, sav, swapit);
 
-        for (int j = 0; j < nolab; ++j) {
+        for (int32_t j = 0; j < nolab; ++j) {
 
           double coden = code[j];
           std::string lab = labs[j];

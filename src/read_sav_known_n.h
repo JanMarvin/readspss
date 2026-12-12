@@ -24,9 +24,9 @@ Rcpp::List read_sav_known_n (Rcpp::List& df, std::fstream& sav,
                const int64_t n, const int32_t kv,
                Rcpp::IntegerVector vtyp,
                Rcpp::NumericVector res,
-               std::vector<int> vartype,
+               std::vector<int32_t> vartype,
                const double lowest,
                const double highest,
-               const int bias);
+               const int32_t bias);
 
 #endif

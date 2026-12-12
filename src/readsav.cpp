@@ -141,8 +141,8 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (debug)
       Rcpp::Rcout << "N: " << n << std::endl;
 
-    int bias = 0; double biasd = 0; // 100: compression bias
-    bias = static_cast<int>(readbin(biasd, sav, swapit));
+    int32_t bias = 0; double biasd = 0; // 100: compression bias
+    bias = static_cast<int32_t>(readbin(biasd, sav, swapit));
 
     if (cflag == 1 && bias != 100)
       Rcpp::warning("Cflag = 1. Found bias = %d. Using this. Expected 100.",
@@ -875,7 +875,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     Rcpp::List df(kv);
     for (int32_t i = 0; i < kv; ++i)
     {
-      int const type = vtyp[i];
+      int32_t const type = vtyp[i];
       switch(type)
       {
       case 0:
@@ -905,7 +905,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (doenc && n > 0) {
       for (int32_t i = 0; i < kv; ++i)
       {
-        int const type = vtyp[i];
+        int32_t const type = vtyp[i];
 
         // read and convert
         if (type > 0) {

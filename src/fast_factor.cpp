@@ -1,7 +1,7 @@
 #include <Rcpp.h>
 
 
-template <int RTYPE>
+template <int32_t RTYPE>
 Rcpp::IntegerVector fast_factor_template( const Rcpp::Vector<RTYPE>& x,
                                           const Rcpp::Vector<RTYPE>& y) {
   Rcpp::IntegerVector out = match(x, y);

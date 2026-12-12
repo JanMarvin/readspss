@@ -69,8 +69,8 @@ init(const char *password, const uint8_t ciphertext[16], EVP_CIPHER_CTX *aes)
   uint8_t key[32];
   uint8_t block[16];
   uint8_t sub[16];
-  int outlen = 0;
-  int retval;
+  int32_t outlen = 0;
+  int32_t retval;
 
   /* Truncate password to at most 10 bytes. */
   password_len = strlen (password);
@@ -102,9 +102,9 @@ init(const char *password, const uint8_t ciphertext[16], EVP_CIPHER_CTX *aes)
   Rf_assert (retval == 1);
   Rf_assert (outlen == 16);
 
-  for (int d = 0; d < 2; ++d) {
+  for (int32_t d = 0; d < 2; ++d) {
     uint8_t const msb = static_cast<uint8_t>(sub[0] >> 7);
-    for (int i = 0; i < 15; ++i)
+    for (int32_t i = 0; i < 15; ++i)
       sub[i] = static_cast<uint8_t>((sub[i] << 1) | (sub[i + 1] >> 7));
     sub[15] = static_cast<uint8_t>(sub[15] << 1);
     if (msb)
@@ -187,10 +187,10 @@ static const uint16_t m3[4][2] = {
   { b(5) | b(6) | b(9) | b(10),   b(5) | b(7) | b(13) | b(15) },
 };
 
-static int
-  decode_nibble (const uint16_t table[4][2], int nibble)
+static int32_t
+  decode_nibble (const uint16_t table[4][2], int32_t nibble)
   {
-    int i;
+    int32_t i;
 
     for (i = 0; i < 4; i++) {
       if (table[i][0] & (1 << nibble))
@@ -202,17 +202,17 @@ static int
 
 /* Returns true if X has exactly one 1-bit, false otherwise. */
 static bool
-  is_pow2 (int x)
+  is_pow2 (int32_t x)
   {
     return x && (x & (x - 1)) == 0;
   }
 
 /* If X has exactly one 1-bit, returns its index, where bit 0 is the LSB.
  Otherwise, returns 0. */
-static int
+static int32_t
   find_1bit (uint16_t x)
   {
-    int i;
+    int32_t i;
 
     if (!is_pow2 (x))
       return -1;
@@ -229,15 +229,15 @@ static int
 /* Attempts to decode a pair of encoded password characters A and B into a
  single byte of the plaintext password.  Returns 0 if A and B are not a valid
  encoded password pair, otherwise a byte of the plaintext password. */
-static int
+static int32_t
   decode_password_2bytes (uint8_t a, uint8_t b)
   {
     uint16_t const hi = static_cast<uint16_t>(decode_nibble (m0, a >> 4) &
                                               decode_nibble (m2, b >> 4));
     uint16_t const lo = static_cast<uint16_t>(decode_nibble (m1, a & 15) &
                                               decode_nibble (m3, b & 15));
-    int x = find_1bit (hi);
-    int y = find_1bit (lo);
+    int32_t x = find_1bit (hi);
+    int32_t y = find_1bit (lo);
     return x < 0 || y < 0 ? 0 : (x << 4) | y;
   }
 
@@ -259,7 +259,7 @@ static bool
 
     for (; *input; input += 2)
     {
-      int c = decode_password_2bytes (input[0], input[1]);
+      int32_t c = decode_password_2bytes (input[0], input[1]);
       if (!c)
         return false;
       *output++ = static_cast<char>(c);

@@ -25,6 +25,6 @@ int64_t read_sav_unknown_n (std::fstream& sav,
                              const int32_t kv,
                              Rcpp::IntegerVector vtyp,
                              Rcpp::NumericVector res,
-                             std::vector<int> vartype);
+                             std::vector<int32_t> vartype);
 
 #endif

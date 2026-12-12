@@ -59,7 +59,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     Rcpp::List labtabs = Rcpp::as<Rcpp::List>(dat.attr("labtab"));
     Rcpp::List missings = Rcpp::as<Rcpp::List>(dat.attr("missings"));
 
-    int nolabtab = 0;
+    int32_t nolabtab = 0;
 
 
     std::string file =
@@ -96,15 +96,15 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     file += "/";
 
 
-    for (int i = 0; i < k; ++i) {
+    for (int32_t i = 0; i < k; ++i) {
 
       if (debug)
         Rcpp::Rcout << "--- 7 ---" << std::endl;
 
       file += "7"; //var
 
-      int vartypi = vtyp(i);
-      int isdate = vartyp(i);
+      int32_t vartypi = vtyp(i);
+      int32_t isdate = vartyp(i);
 
       std::string nvarname = Rcpp::as<std::string>(nvarnames(i));
 
@@ -113,9 +113,9 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
       file += writestr(nvarname, 0);
 
-      int pfmt1 = 0, wfmt1 = 0;
-      int pfmt2 = 8, wfmt2 = 8;
-      int pfmt3 = 0, wfmt3 = 0;
+      int32_t pfmt1 = 0, wfmt1 = 0;
+      int32_t pfmt2 = 8, wfmt2 = 8;
+      int32_t pfmt3 = 0, wfmt3 = 0;
 
       if (vartypi == 0) {
         pfmt1 = isdate, wfmt1 = isdate;
@@ -201,7 +201,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
 
       // numerics requires pnum1()
-      for (int j = 0; j < labtab.size(); ++j) {
+      for (int32_t j = 0; j < labtab.size(); ++j) {
 
         if (debug) {
           Rcpp::Rcout << labtab(j) << std::endl; // val

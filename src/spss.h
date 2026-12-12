@@ -80,7 +80,7 @@ T readbin( T t , std::istream& sav, bool swapit)
 }
 
 
-inline const std::string codepage(int cp) {
+inline const std::string codepage(int32_t cp) {
   std::string res;
 
   switch(cp) {
@@ -183,7 +183,7 @@ inline std::string readstring(std::string &mystring, T& sav)
 
 
 template <typename T>
-inline std::string readstringsize(std::string &mystring, T& sav, int size)
+inline std::string readstringsize(std::string &mystring, T& sav, int32_t size)
 {
 
   if (!sav.read(&mystring[0], size))
@@ -231,7 +231,7 @@ inline std::string readtostring(T& sav)
 
 // Part of TDA. Program for Transition Data Analysis, written by Goetz Rohwer.
 // Copyright (C) 1989,1991-97 Goetz Rohwer. GPL-2
-inline int getdigit(char *p, int *err)
+inline int32_t getdigit(char *p, int32_t *err)
 {
   *err = 0;
   int32_t z = 0;

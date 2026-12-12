@@ -83,7 +83,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     Rcpp::List fmt;
     Rcpp::List doc;
 
-    std::vector<int> vartypes;
+    std::vector<int32_t> vartypes;
 
     std::vector<std::string> ftime;
     std::vector<std::string> fdate;
@@ -100,7 +100,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
     Rcpp::NumericVector fmt_print_write(6);
 
-    int nvarnames = 0, nlabelsetnams = 0;
+    int32_t nvarnames = 0, nlabelsetnams = 0;
 
     // 10 x "ASCII SPSS PORT FILE" in different encodings or all in the same
     // EBCDIC, 7-bit ASCII, CDC 6-bit ASCII, 6-bit ASCII, Honeywell 6-bit
@@ -257,7 +257,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       varrec = readstring(varrec, por);
     }
 
-    int vars = 0;
+    int32_t vars = 0;
 
     while (1) {
       Rcpp::checkUserInterrupt();
@@ -396,7 +396,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         if (debug)
           Rcpp::Rcout << "--- 8 ---" << std::endl;
-        int vartyp = 0;
+        int32_t vartyp = 0;
 
         std::string misslen;
         misslen = readtostring(por);
@@ -552,11 +552,11 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         std::string unk1;
         unk1 = readtostring(por);
 
-        int nolab = 0;
+        int32_t nolab = 0;
         nolab = b30int(unk1);
 
         // chained labelsets
-        for (int i = 0; i < nolab; ++i) {
+        for (int32_t i = 0; i < nolab; ++i) {
 
           std::string labelset;
           labelset = readtostring(por);
@@ -578,7 +578,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (debug)
           Rcpp::Rcout << labelnum << std::endl;
 
-        int labnums = 0;
+        int32_t labnums = 0;
         labnums = b30int(labelnum);
         Rcpp::CharacterVector labvals(labnums);
         Rcpp::CharacterVector labtxts(labnums);
@@ -588,12 +588,12 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
                                       varnames.end(),
                                       labelsetnams[nlabelsetnams-1]));
 
-        int vartyp = 0;
+        int32_t vartyp = 0;
         vartyp = vartypes[pos];
 
         if (vartyp == 0) {
 
-          for (int i = 0; i < labnums; ++i) {
+          for (int32_t i = 0; i < labnums; ++i) {
 
             std::string labval;
             std::string labtxtlen;
@@ -619,7 +619,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         } else {
 
-          for (int i = 0; i < labnums; ++i) {
+          for (int32_t i = 0; i < labnums; ++i) {
             std::string labval_len;
             labval_len = readtostring(por);
 
@@ -646,7 +646,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         }
 
         // push it back nolab times so that it matches the labelsetnams
-        for (int i = 0; i < nolab; ++i)
+        for (int32_t i = 0; i < nolab; ++i)
           labtab.push_back(labvals);
 
         labtab.attr("names") = labelsetnams;
@@ -663,13 +663,13 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           Rcpp::Rcout << "--- E ---" << std::endl;
 
         std::string doclen;
-        int doclen_i = 0;
+        int32_t doclen_i = 0;
 
         doclen = readtostring(por);
         doclen_i = b30int(doclen);
 
 
-        for (int i = 0; i < doclen_i; ++i)
+        for (int32_t i = 0; i < doclen_i; ++i)
         {
           std::string linelen;
           linelen = readtostring(por);
@@ -697,9 +697,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     if (debug)
       Rcpp::Rcout << "varrec " << varrec << std::endl;
 
-    int n = 0;
-    int nvars = 0;
-    nvars = static_cast<int>(varnames.size());
+    int32_t n = 0;
+    int32_t nvars = 0;
+    nvars = static_cast<int32_t>(varnames.size());
 
     bool eof = false;
 
@@ -716,8 +716,8 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       size_t data_begin = por.tellg();
 
       // dry run until end of file is reached ----------------------------------
-      for (int kk = 0; kk < R_PosInf; ++kk) {
-        for (int ii = 0; ii < vars; ++ii) {
+      for (int32_t kk = 0; kk < R_PosInf; ++kk) {
+        for (int32_t ii = 0; ii < vars; ++ii) {
 
           std::string val;
           val = readtostring(por);
@@ -735,7 +735,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
             break;
           }
 
-          int const type = vartypes[ii];
+          int32_t const type = vartypes[ii];
 
           if (debug)
             Rprintf("type: %d\n", type);
@@ -751,7 +751,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
           default:
             {
-              int val_s_len = b30int(val);
+              int32_t val_s_len = b30int(val);
 
               std::string val_s (val_s_len, '\0');
               val_s = readstring(val_s, por);
@@ -782,7 +782,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     // 1. Create data frame --------------------------------------------------
     for (int32_t i=0; i<nvars; ++i)
     {
-      int const type = vartypes[i];
+      int32_t const type = vartypes[i];
       switch(type)
       {
       case 0:
@@ -798,13 +798,13 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
     if ( varrec.compare("F") == 0) {
       // 2 . fill list with data -----------------------------------------------
-      for (int kk = 0; kk < n; ++kk) {
-        for (int ii = 0; ii < vars; ++ii) {
+      for (int32_t kk = 0; kk < n; ++kk) {
+        for (int32_t ii = 0; ii < vars; ++ii) {
 
           std::string val;
           val = readtostring(por);
 
-          int const type = vartypes[ii];
+          int32_t const type = vartypes[ii];
 
           switch(type)
           {
@@ -828,7 +828,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
           default:
           {
-            int val_s_len = b30int(val);
+            int32_t val_s_len = b30int(val);
 
             std::string val_s (val_s_len, '\0');
             val_s = readstring(val_s, por);

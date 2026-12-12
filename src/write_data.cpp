@@ -53,7 +53,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
 
     std::vector<double> buf_d;
     std::vector<std::string> buf_s;
-    std::vector<int> flush_type(8);
+    std::vector<int32_t> flush_type(8);
 
     for (int64_t i = 0; i < n; ++i) {
       for (int32_t j = 0; j < kk; ++j) {
@@ -109,7 +109,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
 
           std::string val_s = Rcpp::as<std::string>(Rcpp::as<Rcpp::CharacterVector>(dat[j])[i]);
 
-          int strlen = type;
+          int32_t strlen = type;
           if (strlen == 255) strlen = 256;
 
 
@@ -122,7 +122,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
           // Rprintf("type: %d\n", type);
           // Rprintf("fills: %d\n", fills);
 
-          int totiter = 0;
+          int32_t totiter = 0;
 
           while (fills > 0) {
 
@@ -132,9 +132,9 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
             // fill the chunk
             while (iter < 8) {
 
-              int pos = totiter * 8;
+              int32_t pos = totiter * 8;
 
-              int strt = 253, strl = 8;
+              int32_t strt = 253, strl = 8;
 
               buf_s.push_back(val_s.substr(pos, strl));
               flush_type[iter] = 2;
@@ -161,10 +161,10 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
               writebin(chunk, sav, swapit);
               iter = 0;
 
-              int di = 0, ds = 0;
+              int32_t di = 0, ds = 0;
               for (auto flush = 0; flush < 8; ++flush) {
 
-                int ft = flush_type[flush];
+                int32_t ft = flush_type[flush];
                 // Rprintf("%d: ft: %d\n", flush, ft);
 
                 if (ft == 1) {
@@ -197,10 +197,10 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
           writebin(chunk, sav, swapit);
           iter = 0;
 
-          int di = 0, ds = 0;
+          int32_t di = 0, ds = 0;
           for (auto flush = 0; flush < 8; ++flush) {
 
-            int ft = flush_type[flush];
+            int32_t ft = flush_type[flush];
             // Rprintf("%d: ft: %d\n", flush, ft);
 
             if (ft == 1) {
@@ -251,10 +251,10 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
           }
 
 
-          int di = 0, ds = 0;
+          int32_t di = 0, ds = 0;
           for (auto flush = 0; flush < 8; ++flush) {
 
-            int ft = flush_type[flush];
+            int32_t ft = flush_type[flush];
             // Rprintf("%d: ft: %d\n", flush, ft);
 
             if (ft == 1) {
@@ -328,7 +328,7 @@ void write_data(Rcpp::DataFrame dat, int32_t cflag,
           if (cv_s[0] != NA_STRING)
             val_s = Rcpp::as<std::string>(cv_s);
 
-          int size = type;
+          int32_t size = type;
           if (size == 255)
             size += 1;
 

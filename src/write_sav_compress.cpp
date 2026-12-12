@@ -113,8 +113,8 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
       // export
       u_ofs[i] = uncompr_ofs;
       c_ofs[i] = compr_ofs;
-      u_size[i] = static_cast<int>(uncompr_block_len);
-      c_size[i] = static_cast<int>(compr_block_len);
+      u_size[i] = static_cast<int32_t>(uncompr_block_len);
+      c_size[i] = static_cast<int32_t>(compr_block_len);
     }
 
     // zlib trailer

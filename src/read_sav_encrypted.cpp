@@ -32,11 +32,11 @@
 #include "readsav.h"
 
 
-int encryptfile (const char * filePath, std::string &outpath, std::string pass)
+int32_t encryptfile (const char * filePath, std::string &outpath, std::string pass)
 {
   uint8_t inblock[36];
   char pw[11];
-  int outlen = 0;
+  int32_t outlen = 0;
 
   std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>
     aes (EVP_CIPHER_CTX_new (), &EVP_CIPHER_CTX_free);

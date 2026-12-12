@@ -26,7 +26,7 @@ int64_t read_sav_unknown_n (std::fstream& sav,
                              int32_t kv,
                              Rcpp::IntegerVector vtyp,
                              Rcpp::NumericVector res,
-                             std::vector<int> vartype) {
+                             std::vector<int32_t> vartype) {
 
   size_t curpos = sav.tellg();
 

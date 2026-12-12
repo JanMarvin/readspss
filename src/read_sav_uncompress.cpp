@@ -55,7 +55,7 @@ std::string read_sav_uncompress (std::fstream& sav,
   std::vector<int32_t> u_size(n_blocks), c_size(n_blocks);
 
 
-  for (int i = 0; i < n_blocks; ++i) {
+  for (int32_t i = 0; i < n_blocks; ++i) {
     // read uncompr and compr ofset and size
     u_ofs[i]   = readbin(uncompr_ofs, sav, swapit);
     c_ofs[i]     = readbin(compr_ofs, sav, swapit);
@@ -86,7 +86,7 @@ std::string read_sav_uncompress (std::fstream& sav,
   const std::string tempstr = ".readspss_unc_tmp_file";
   std::fstream outfile (tempstr, std::ios::out | std::ios::binary);
   if (outfile) {
-    for (int i = 0; i < n_blocks; ++i) {
+    for (int32_t i = 0; i < n_blocks; ++i) {
       // seek to compr ofset
       sav.seekg(c_ofs[i], std::ios_base::beg);
 
