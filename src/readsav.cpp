@@ -1231,6 +1231,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         }
 
         if (!ok) {
+          // #nocov start
+          if (debug)
+            Rcpp::Rcout << "long string entry: " << lentries[e] << " (width "
+                        << lwidth << ", " << nseg << " segments, variable "
+                        << "index " << pos << ")" << std::endl;
+          // #nocov end
           Rcpp::warning("The very long string %s does not match the variables "
                         "of the file. It is not joined.", lnam.c_str());
           continue;
