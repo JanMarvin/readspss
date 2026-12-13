@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Jan Marvin Garbuszus
+ * Copyright (C) 2018-2026 Jan Marvin Garbuszus
  * Copyright (c) 2013 Ben Pfaff
  *
  * This program is free software; you can redistribute it and/or modify it
