@@ -30,6 +30,15 @@
 #'  further discrete value as `list(range = c(low, high), value = x)`.
 #'  Strings of up to 8 bytes and longer strings take discrete values only.
 #'  Missings given here replace those found in the attributes of `dat`.
+#' @param pass _character_. If supplied, the file is written encrypted with
+#'  this password, as `read_sav()` reads with `pass`. Must be printable ASCII.
+#'  SPSS truncates the password to 10 bytes, so a longer one is cut, possibly
+#'  mid-character, and no longer matches what was typed. This encryption is
+#'  weak: there is no salt and the key is derived from the password in a
+#'  single, fast step, so a wrong or forgotten password can be recovered by
+#'  trying candidates, at around a million candidates per second on ordinary
+#'  hardware. Treat it as keeping a casual reader out, not as protecting the
+#'  data.
 #' @details Strings are written as UTF-8. `difftime` and `hms` columns are
 #'  written as seconds. `hms` columns get the format TIME, other time
 #'  differences the format DTIME. Strings longer than 255 bytes are
@@ -46,7 +55,7 @@
 write_sav <- function(dat, filepath, label, add_rownames = FALSE,
                       compress = TRUE, convert_dates = TRUE, tz = "GMT",
                       debug = FALSE, is_zsav = FALSE, disppar,
-                      missings = NULL) {
+                      missings = NULL, pass = NULL) {
 
   if (missing(filepath))
     stop("need a path")
@@ -487,8 +496,29 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
   tempPath <- tempfile("readspss_zsa_", fileext = ".tmp")
   on.exit(unlink(tempPath), add = TRUE)
 
-  writesav(filepath, dat, info, compress, debug, is_zsav, tempPath,
-           .Platform$endian == "big")
+  if (!is.null(pass)) {
+
+    codes <- utf8ToInt(enc2utf8(pass))
+    if (any(codes < 32L | codes > 126L))
+      stop("pass must only contain printable ASCII characters. SPSS ",
+           "truncates the password to 10 bytes, so anything else leaves ",
+           "the password actually used shorter and different from what ",
+           "was typed, or unreadable")
+
+    if (nchar(pass, type = "bytes") > 10)
+      warning("pass longer than 10 characters. most likely unwanted")
+
+    plainPath <- tempfile("readspss_plain_", fileext = ".sav")
+    on.exit(unlink(plainPath), add = TRUE)
+
+    writesav(plainPath, dat, info, compress, debug, is_zsav, tempPath,
+             .Platform$endian == "big")
+    writeencrypted(plainPath, filepath, pass)
+
+  } else {
+    writesav(filepath, dat, info, compress, debug, is_zsav, tempPath,
+             .Platform$endian == "big")
+  }
 }
 
 #' @param add.rownames,convert.dates the older names of `add_rownames` and
@@ -498,9 +528,9 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
 write.sav <- function(dat, filepath, label, add.rownames = FALSE,
                       compress = TRUE, convert.dates = TRUE, tz = "GMT",
                       debug = FALSE, is_zsav = FALSE, disppar,
-                      missings = NULL) {
+                      missings = NULL, pass = NULL) {
   write_sav(dat, filepath, label = label, add_rownames = add.rownames,
             compress = compress, convert_dates = convert.dates, tz = tz,
             debug = debug, is_zsav = is_zsav, disppar = disppar,
-            missings = missings)
+            missings = missings, pass = pass)
 }

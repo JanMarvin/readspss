@@ -72,6 +72,16 @@ further discrete value as \code{list(range = c(low, high), value = x)}.
 Strings of up to 8 bytes and longer strings take discrete values only.
 Missings given here replace those found in the attributes of \code{dat}.}
 
+\item{pass}{\emph{character}. If supplied, the file is written encrypted with
+this password, as \code{read_sav()} reads with \code{pass}. Must be printable ASCII.
+SPSS truncates the password to 10 bytes, so a longer one is cut, possibly
+mid-character, and no longer matches what was typed. This encryption is
+weak: there is no salt and the key is derived from the password in a
+single, fast step, so a wrong or forgotten password can be recovered by
+trying candidates, at around a million candidates per second on ordinary
+hardware. Treat it as keeping a casual reader out, not as protecting the
+data.}
+
 \item{add.rownames, convert.dates}{the older names of \code{add_rownames} and
 \code{convert_dates}, used by \code{write.sav()}}
 }

@@ -81,6 +81,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// writeencrypted
+void writeencrypted(const char * plainPath, const char * filePath, std::string pass);
+RcppExport SEXP _readspss_writeencrypted(SEXP plainPathSEXP, SEXP filePathSEXP, SEXP passSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const char * >::type plainPath(plainPathSEXP);
+    Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< std::string >::type pass(passSEXP);
+    writeencrypted(plainPath, filePath, pass);
+    return R_NilValue;
+END_RCPP
+}
 // writepor
 void writepor(const char * filePath, Rcpp::DataFrame dat);
 RcppExport SEXP _readspss_writepor(SEXP filePathSEXP, SEXP datSEXP) {
@@ -116,6 +128,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 8},
     {"_readspss_readpor", (DL_FUNC) &_readspss_readpor, 4},
     {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 6},
+    {"_readspss_writeencrypted", (DL_FUNC) &_readspss_writeencrypted, 3},
     {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 2},
     {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 8},
     {NULL, NULL, 0}

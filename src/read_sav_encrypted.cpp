@@ -29,6 +29,7 @@
 
 #include "spss.h"
 #include "read_sav_encrypted.h"
+#include "spss_password_decode.h"
 #include "readsav.h"
 
 

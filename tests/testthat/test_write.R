@@ -821,3 +821,30 @@ test_that("dates and times are converted", {
   expect_equal(convert_to_datetime(13797219723),
                as.POSIXct("2020-01-01 01:02:03", tz = "GMT"))
 })
+
+test_that("encrypted files are written and read", {
+
+  d <- data.frame(a = c(1.5, NA, 3), b = c("x", "yy", "z"),
+                  stringsAsFactors = FALSE)
+  attr(d$a, "label") <- "a label"
+
+  f <- tempfile(fileext = ".sav")
+  write_sav(d, f, pass = "pspp")
+
+  expect_equal(readBin(f, "raw", 20L)[9:20],
+               charToRaw("ENCRYPTEDSAV"))
+
+  expect_true(all.equal(read_sav(f, pass = "pspp"), d,
+                        check.attributes = FALSE))
+  expect_error(read_sav(f, pass = "wrong"))
+
+  expect_warning(write_sav(d, f, pass = strrep("x", 11)), "10 characters")
+})
+
+test_that("non-ASCII passwords are rejected", {
+  d <- data.frame(a = 1:2)
+  f <- tempfile(fileext = ".sav")
+  expect_error(write_sav(d, f, pass = "p\u00e4sswort"), "ASCII")
+  expect_error(write_sav(d, f, pass = "pass\tword"), "ASCII")
+  expect_silent(write_sav(d, f, pass = "Secr3t!Pw"))
+})

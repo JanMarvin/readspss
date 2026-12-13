@@ -68,6 +68,18 @@ readsav <- function(filePath, debug, encStr, ownEnc, selrows, selfields) {
     .Call(`_readspss_readsav`, filePath, debug, encStr, ownEnc, selrows, selfields)
 }
 
+#' Write an encrypted SPSS file
+#'
+#' @param plainPath path of the unencrypted file to wrap and encrypt
+#' @param filePath path the encrypted file is written to
+#' @param pass the password the file is encrypted with
+#' @import Rcpp
+#' @keywords internal
+#' @noRd
+writeencrypted <- function(plainPath, filePath, pass) {
+    invisible(.Call(`_readspss_writeencrypted`, plainPath, filePath, pass))
+}
+
 #' writes the binary SPSS file
 #'
 #' @param filePath The full systempath to the dta file you want to import.

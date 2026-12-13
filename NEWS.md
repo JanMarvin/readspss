@@ -2,6 +2,15 @@
 
 ## New features
 
+* `write_sav()` and `write.sav()` can write encrypted files with `pass`, the
+  same password `read_sav()` reads with. The password must be printable
+  ASCII: SPSS truncates it to 10 bytes, which can otherwise cut a multi-byte
+  character and leave an unreadable or unexpectedly short password in
+  effect. Non-ASCII characters, umlauts and emoji included, were checked
+  against real SPSS and some were not accepted at all. This encryption is
+  weak and only keeps a casual reader out: there is no salt, and a wrong or
+  forgotten password can be recovered by trying candidates.
+
 * New snake case functions `read_sav()`, `read_por()`, `read_spss()`,
   `write_sav()` and `write_por()` with snake case arguments such as
   `convert_factors` and `from_encoding`. The dotted functions and their

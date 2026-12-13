@@ -225,7 +225,7 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
     data <- readsav(filepath, debug, encStr, ownEnc, selrows, selfields)
   } else {
 
-    if (nchar(pass) > 10) {
+    if (nchar(pass, type = "bytes") > 10) {
       warning("pass longer than 10 characters. most likely unwanted")
     }
 
