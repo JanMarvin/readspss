@@ -126,6 +126,12 @@
   and the last one fits the rest. Files that do not match give a warning and
   the variables stay separate. Files read so far were not affected.
 
+* Padding is no longer trimmed with a locale dependent check. On some
+  platforms this could classify a byte of a multi byte character, such as
+  the second byte of some CP932 characters, as whitespace and cut it from
+  the end of a string. Only blanks are removed, tabs and line breaks at the
+  end of a string are kept.
+
 # readspss 0.20
 
 ## Bug fixes

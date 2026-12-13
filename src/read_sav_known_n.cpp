@@ -25,8 +25,8 @@
 namespace {
 
 // bytes of the pieces of a string to a CHARSXP. Bytes after the declared width
-// and after a zero byte are padding, trailing white space is padding unless it
-// is data of a part of a very long string. part is 1 for a part of a very
+// and after a zero byte are padding, trailing blanks are padding unless they
+// are data of a part of a very long string. part is 1 for a part of a very
 // long string with more parts following, 2 for the last part
 inline SEXP make_cell (const char* s, size_t len, size_t width, uint8_t part,
                        Recoder const& rec, int64_t& replaced) {
@@ -39,7 +39,7 @@ inline SEXP make_cell (const char* s, size_t len, size_t width, uint8_t part,
     len = static_cast<size_t>(static_cast<const char*>(zero) - s);
 
   if (part != 1) {
-    while (len > 0 && isspace(static_cast<unsigned char>(s[len - 1])))
+    while (len > 0 && s[len - 1] == ' ')
       --len;
   }
 

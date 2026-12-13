@@ -8,16 +8,24 @@
 #include <unordered_set>
 #include "swap_endian.h"
 
+// std::isspace is locale dependent for bytes outside the ASCII range, and on
+// some platforms classifies a byte of a multibyte encoding as whitespace
+// (e.g. 0xA0, the second byte of some CP932 characters). Only ASCII bytes
+// are treated as whitespace here.
+inline bool is_ascii_space(unsigned char ch) {
+  return ch < 0x80 && std::isspace(ch) != 0;
+}
+
 inline void rtrim(std::string& s) {
   s.erase(std::find_if(s.rbegin(), s.rend(),
-                       [](unsigned char ch) { return !std::isspace(ch); }).base(),
+                       [](unsigned char ch) { return !is_ascii_space(ch); }).base(),
                        s.end());
 }
 
 inline void trim(std::string& s) {
     // Trim leading spaces
     s.erase(s.begin(), std::find_if(s.begin(), s.end(),
-                                    [](unsigned char ch) { return !std::isspace(ch); }));
+                                    [](unsigned char ch) { return !is_ascii_space(ch); }));
     // Trim trailing spaces
     rtrim(s);
 }

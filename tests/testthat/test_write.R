@@ -421,6 +421,17 @@ test_that("leading spaces and segment boundaries are kept", {
   }
 })
 
+test_that("only blanks are removed from the end of strings", {
+  dd <- data.frame(s = c("a\n", "b\t", "c\t  ", "d \r\n"),
+                   stringsAsFactors = FALSE)
+
+  for (compress in c(FALSE, TRUE)) {
+    tmp <- tempfile(fileext = ".sav")
+    write_sav(dd, tmp, compress = compress)
+    expect_equal(read_sav(tmp)$s, c("a\n", "b\t", "c\t", "d \r\n"))
+  }
+})
+
 test_that("portable files hold the widths and formats of their variables", {
   tmp <- tempfile(fileext = ".por")
   on.exit(unlink(tmp))
