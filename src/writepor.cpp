@@ -182,7 +182,8 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
     }
 
-    if (!Rf_isNull(labtabs) && (Rf_length(labtabs) > 0)) {
+    // one value label record per factor
+    while (!Rf_isNull(labtabs) && nolabtab < Rf_length(labtabs)) {
 
       // #nocov start
       if (debug)

@@ -777,6 +777,34 @@ test_that("long labels are written to por files", {
   expect_equal(attr(read_por(por), "label"), lab)
 })
 
+test_that("por files keep value labels, date times and distinct names", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(
+    f1 = factor(c("a", "b", "a")),
+    f2 = factor(c("x", "y", "z")),
+    t = as.POSIXct(c("2020-01-01 10:11:12", "1900-06-30 23:59:59", NA),
+                   tz = "GMT"),
+    variable1 = 1:3,
+    variable2 = 4:6
+  )
+  write_por(dd, por)
+  got <- read_por(por)
+
+  expect_equal(names(got), c("F1", "F2", "T", "VARIABLE", "VARIABL1"))
+  expect_equal(got$F1, dd$f1)
+  expect_equal(got$F2, dd$f2)
+  expect_equal(got$T, dd$t)
+  expect_equal(got$VARIABL1, dd$variable2)
+
+  # the clock time of the time zone is stored
+  write_por(dd["t"], por, tz = "Europe/Berlin")
+  expect_equal(read_por(por)$T,
+               as.POSIXct(c("2020-01-01 11:11:12", "1900-07-01 00:59:59", NA),
+                          tz = "GMT"))
+})
+
 test_that("big endian files are written and read", {
 
   d <- data.frame(

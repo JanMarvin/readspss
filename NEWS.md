@@ -121,6 +121,11 @@
   of a class that cannot be written stop with an error. They used to end the R
   session.
 
+* `write.por()` writes the value labels of every factor, the time of date
+  times and distinct variable names. Only the labels of the last factor were
+  written, date times lost their time and names that agreed in their first
+  eight characters were written twice.
+
 * `read.sav()` checks the variables of a very long string against its
   declared width before joining them: all segments but the last are 255 wide
   and the last one fits the rest. Files that do not match give a warning and

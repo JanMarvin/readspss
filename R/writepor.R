@@ -59,10 +59,23 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
                       dat, stringsAsFactors = FALSE)
   }
 
-  nams <- names(dat)
-
-  nams <- toupper(nams)
-  nvarnames <- substr(nams, 0, 8)
+  # names are upper case, at most 8 characters and unique
+  nams <- enc2utf8(names(dat))
+  nvarnames <- character(length(nams))
+  for (i in seq_along(nams)) {
+    cand <- toupper(iconv(nams[i], "UTF-8", "ASCII", sub = ""))
+    cand <- gsub("[^A-Z0-9_.@#$]", "", cand)
+    cand <- substr(cand, 1L, 8L)
+    if (!nzchar(cand) || !grepl("^[A-Z@#$]", cand))
+      cand <- substr(paste0("VAR", cand), 1L, 8L)
+    k <- 0L
+    base <- cand
+    while (cand %in% nvarnames[seq_len(i - 1L)]) {
+      k <- k + 1L
+      cand <- paste0(substr(base, 1L, 8L - nchar(k)), k)
+    }
+    nvarnames[i] <- cand
+  }
   names(dat) <- nvarnames
 
 
@@ -164,13 +177,29 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
       dat[[v]] <- as.vector(
         julian(dat[[v]], as.Date("1582-10-14", tz = "GMT")) * 24 * 60 * 60
       )
+    # date times are stored as the clock time of the time zone
+    origin <- as.POSIXct("1582-10-14", tz = "GMT")
     dates <- which(
       sapply(dat, function(x) inherits(x, "POSIXt"))
     )
-    for (v in dates)
-      dat[[v]] <- as.vector(
-        round(julian(dat[[v]], ISOdate(1582, 10, 14, tz = tz))) * 24 * 60 * 60
-      )
+    for (v in dates) {
+      lt <- as.POSIXlt(dat[[v]], tz = tz)
+      off <- lt$gmtoff
+
+      # the offset to UTC is not always available
+      if (is.null(off))
+        off <- rep(NA_real_, length(lt))
+
+      miss <- is.na(off) & !is.na(dat[[v]])
+
+      if (any(miss)) {
+        clock <- as.POSIXct(format(dat[[v]][miss], "%Y-%m-%d %H:%M:%S",
+                                   tz = tz), tz = "GMT")
+        off[miss] <- as.numeric(clock) - as.numeric(dat[[v]][miss])
+      }
+
+      dat[[v]] <- as.numeric(dat[[v]]) + off - as.numeric(origin)
+    }
   }
 
 
