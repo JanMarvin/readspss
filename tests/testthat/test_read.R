@@ -525,8 +525,14 @@ exp <- structure(
       0, 0, 0),
     dim = c(34L, 11L)),
   var.label = character(0),
-  lmissing = list()
+  lmissing = list(),
+  fileattrs = structure(list(), names = character(0)),
+  varattrs = structure(list(), names = character(0))
 )
+
+# pspp stamps every variable with a $@Role attribute of its own
+attr(exp, "varattrs") <-
+  setNames(rep(list(list(`$@Role` = "0")), length(exp)), names(exp))
 
 # fix for non UTF-8 R (oldrel linux on github atm)
 attr(df_sav, "autoenc") <- FALSE
@@ -582,6 +588,58 @@ test_that("text is returned as UTF-8", {
   # the same bytes read as a single byte encoding
   res <- read_sav(tmp, from_encoding = "CP1252")
   expect_false(identical(res$a[1], dd$a[1]))
+})
+
+test_that("data file and variable attributes are read", {
+  fl <- system.file("extdata", "attributes.sav", package = "readspss")
+  d <- read_sav(fl)
+
+  fileattrs <- attr(d, "fileattrs")
+  expect_equal(fileattrs$Attr1, "Value1")
+  expect_equal(fileattrs$SecondAttr, c("123", "456"))
+
+  varattrs <- attr(d, "varattrs")
+  expect_equal(varattrs$x$Notes, "a note about x")
+  expect_equal(varattrs$name$bert, "123")
+})
+
+test_that("attribute values with embedded quotes are not cut short", {
+  fl <- system.file("extdata", "attributes-quoted.sav", package = "readspss")
+  d <- read_sav(fl)
+
+  expect_equal(attr(d, "fileattrs")$Quoted, "decl 'aration'")
+})
+
+test_that("attribute values are returned as UTF-8", {
+  fl <- system.file("extdata", "attributes-quoted.sav", package = "readspss")
+  raw <- readBin(fl, "raw", file.size(fl))
+
+  # declare CP1252 instead of US-ASCII and put CP1252 bytes into a value
+  cc <- grepRaw(writeBin(20127L, raw(), size = 4, endian = "little"), raw,
+                fixed = TRUE)
+  raw[cc + 0:3] <- writeBin(1252L, raw(), size = 4, endian = "little")
+  val <- grepRaw("n10rduEn10rd", raw, fixed = TRUE)
+  raw[val + 0:11] <- as.raw(c(0x4e, 0xf6, 0x72, 0x64, 0xfc, 0xc4, 0xd6, 0xdf,
+                              0x61, 0x62, 0x63, 0x64))
+
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+  writeBin(raw, tmp)
+
+  got <- attr(read_sav(tmp), "fileattrs")$Umlaut
+  expect_equal(Encoding(got), "UTF-8")
+  expect_identical(got, "N\u00f6rd\u00fc\u00c4\u00d6\u00dfabcd")
+})
+
+test_that("variable attributes left behind for a renamed variable are dropped", {
+  fl <- system.file("extdata", "attributes-stale.sav", package = "readspss")
+  d <- read_sav(fl)
+
+  expect_equal(names(d), c("OLDX", "name"))
+
+  varattrs <- attr(d, "varattrs")
+  expect_equal(names(varattrs), "name")
+  expect_equal(varattrs$name$bert, "123")
 })
 
 test_that("rows and variables can be selected", {

@@ -21,11 +21,123 @@
 #include <utility>
 #include <fstream>
 #include <streambuf>
+#include <unordered_set>
 
 #include "spss.h"
 #include "savenc.h"
 #include "read_sav_known_n.h"
 #include "read_sav_uncompress.h"
+
+// parses one attribute set: a concatenation of name('value'\n...)
+// blocks with no separator between them, as used in a data file attributes
+// record and for each variable of a variable attributes record. Advances pos
+// past what it consumed, stopping at '/' or at the end of s. Values of an
+// attribute are not escaped and need not be quoted in pairs: a value ends at
+// the last quote before the next line feed, as the format provides no other
+// way to tell. Names and values are marked as UTF-8 if the text was converted.
+inline Rcpp::List parse_attribute_set(std::string const &s, size_t &pos,
+                                      bool converted) {
+
+  std::vector<std::string> names;
+  std::vector<Rcpp::CharacterVector> values;
+
+  while (pos < s.size() && s[pos] != '/') {
+
+    size_t const nstart = pos;
+    while (pos < s.size() && s[pos] != '(')
+      ++pos;
+
+    if (pos >= s.size())
+      break;
+
+    std::string const name = s.substr(nstart, pos - nstart);
+    ++pos; // skip '('
+
+    std::vector<std::string> vals;
+
+    while (pos < s.size() && s[pos] == '\'') {
+
+      ++pos; // skip the opening quote
+
+      size_t const lf = s.find('\n', pos);
+      if (lf == std::string::npos)
+        break;
+
+      size_t closing = lf;
+      while (closing > pos && s[closing - 1] != '\'')
+        --closing;
+
+      vals.push_back(closing > pos ? s.substr(pos, closing - 1 - pos) :
+                     std::string());
+
+      pos = lf + 1;
+    }
+
+    if (pos < s.size() && s[pos] == ')')
+      ++pos;
+
+    names.push_back(name);
+    values.push_back(utf8_vector(vals, converted));
+  }
+
+  Rcpp::List out(values.size());
+  for (size_t i = 0; i < values.size(); ++i)
+    out[static_cast<int>(i)] = values[i];
+  out.attr("names") = utf8_vector(names, converted);
+
+  return out;
+}
+
+// parses a variable attributes record: one or more "varname:" prefixed
+// attribute sets, separated by '/'. Some writers emit one such record per
+// variable instead of combining them; those are joined with '/' beforehand.
+// A set whose name is not in upperValidNames (matched case insensitively, as
+// SPSS variable names are) is dropped: SPSS itself does not show attributes
+// left behind for a variable that was since renamed or removed, and the on
+// disk record is not cleaned up when that happens.
+inline Rcpp::List parse_variable_attributes(
+    std::string const &s,
+    std::unordered_set<std::string> const &upperValidNames, bool converted) {
+
+  std::vector<std::string> varnames;
+  std::vector<Rcpp::List> varattrs;
+
+  size_t pos = 0;
+  while (pos < s.size()) {
+
+    size_t const cstart = pos;
+    while (pos < s.size() && s[pos] != ':')
+      ++pos;
+
+    if (pos >= s.size())
+      break;
+
+    std::string const vname = s.substr(cstart, pos - cstart);
+    ++pos; // skip ':'
+
+    Rcpp::List const attrs = parse_attribute_set(s, pos, converted);
+
+    std::string upperVname = vname;
+    for (char &c : upperVname)
+      if (c >= 'a' && c <= 'z')
+        c = static_cast<char>(c - 'a' + 'A');
+
+    if (upperValidNames.find(upperVname) != upperValidNames.end()) {
+      varnames.push_back(vname);
+      varattrs.push_back(attrs);
+    }
+
+    if (pos < s.size() && s[pos] == '/')
+      ++pos;
+  }
+
+  Rcpp::List out(varattrs.size());
+  for (size_t i = 0; i < varattrs.size(); ++i)
+    out[static_cast<int>(i)] = varattrs[i];
+  out.attr("names") = utf8_vector(varnames, converted);
+
+  return out;
+}
 
 //' Reads the binary SPSS file
 //'
@@ -210,7 +322,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     std::vector<int32_t> vartype, disppar;
 
     std::string longstring, longvarname, encoding, totals,
-    dataview, extraproduct;
+    dataview, extraproduct, fileattrs, varattrs;
 
     rtype = readbin(rtype, sav, swapit);
 
@@ -622,14 +734,32 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         case 7: // PSPP : mrsets
         case 8: // my example shows some kind of program
         case 12: // PSPP : UUID
-        case 17: // PSPP : data file attribute
-        case 18: // PSPP : variable attribute
         case 19: // PSPP : extended mrsets
         {
           // sav.seekg(size*count);
 
           // ignore this
           readstring(data, sav);
+
+          break;
+        }
+
+        case 17: // data file attributes, DATAFILE ATTRIBUTE in SPSS
+        {
+          fileattrs = readstringsize(data, sav, count);
+
+          break;
+        }
+
+        case 18: // variable attributes, VARIABLE ATTRIBUTE in SPSS. Some
+                 // writers emit one record per variable instead of combining
+                 // them into a single record.
+        {
+          std::string const block = readstringsize(data, sav, count);
+
+          if (!varattrs.empty() && !block.empty())
+            varattrs += "/";
+          varattrs += block;
 
           break;
         }
@@ -945,6 +1075,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     if (doenc) {
       datalabel = conv.text(datalabel);
       filelabel = conv.text(filelabel);
+
+      // the structural bytes of an attribute set ('(', ')', '\'', '/', ':',
+      // the line feed) are all below 0x40, so they never occur as a
+      // continuation byte of a multi byte encoding. Converting before
+      // parsing the structure is therefore safe.
+      fileattrs = conv.text(fileattrs);
+      varattrs  = conv.text(varattrs);
 
       varnames  = conv(varnames);
       vallabels = conv(vallabels);
@@ -1290,6 +1427,26 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     df.attr("endian") = endian;
     df.attr("compression") = compr;
     df.attr("doc") = doc;
+
+    {
+      size_t fapos = 0;
+      df.attr("fileattrs") = parse_attribute_set(fileattrs, fapos, doenc);
+    }
+
+    {
+      std::unordered_set<std::string> upperValidNames;
+      for (int32_t i = 0; i < kv; ++i) {
+        std::string nam = Rcpp::as<std::string>(vnam[i]);
+        for (char &c : nam)
+          if (c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+        upperValidNames.insert(nam);
+      }
+
+      df.attr("varattrs") = parse_variable_attributes(varattrs, upperValidNames,
+                                                      doenc);
+    }
+
     df.attr("charcode") = charcode;
     df.attr("encoding") = encoding;
     df.attr("encStr") = encStr;

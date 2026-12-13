@@ -1,0 +1,18 @@
+DATA LIST FREE /x (F2.0) name (A8).
+BEGIN DATA
+1 ab
+2 cd
+END DATA.
+
+DATAFILE ATTRIBUTE
+  ATTRIBUTE=Attr1('Value1') SecondAttr[1]('123') SecondAttr[2]('456').
+
+VARIABLE ATTRIBUTE
+  VARIABLES=x
+  ATTRIBUTE=Notes('a note about x').
+
+VARIABLE ATTRIBUTE
+  VARIABLES=name
+  ATTRIBUTE=bert('123').
+
+SAVE OUTFILE='attrs.sav'.

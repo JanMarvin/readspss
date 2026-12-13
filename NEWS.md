@@ -16,6 +16,12 @@
   `convert_factors` and `from_encoding`. The dotted functions and their
   arguments remain available and behave as before.
 
+* `read.sav()` reads a file's `DATAFILE ATTRIBUTE`s and `VARIABLE
+  ATTRIBUTE`s as `fileattrs` and `varattrs`. These extension records were
+  previously recognized but discarded. `varattrs` excludes attributes left
+  behind for a variable no longer in the file, matching what SPSS itself
+  shows.
+
 * Text is now returned as UTF-8 in every session. Conversion is done by an
   own recoder with tables for the common single byte encodings, `iconv()`
   is only used for multi byte encodings. Strings with bytes that are not

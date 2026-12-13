@@ -96,6 +96,13 @@
 #' * _varmatrix_ a matrix with information how the data is stored
 #' * _var.label_ variable labels
 #' * _lmissings_ missings table if any in longstrings
+#' * _fileattrs_ a named list of the `DATAFILE ATTRIBUTE`s set on the file, if
+#' any. Each element is a character vector, with more than one value for an
+#' attribute array
+#' * _varattrs_ a named list, by variable, of the `VARIABLE ATTRIBUTE`s set on
+#' that variable, if any, in the same shape as `fileattrs`. Attributes left
+#' behind for a variable no longer in the file, e.g. after a rename or
+#' deletion in SPSS, are not included
 #'
 #'@note Information to decrypt the sav-format was provided by tda
 #' [www.stat.rub.de/tda.html](http://www.stat.ruhr-uni-bochum.de/tda.html) and
@@ -681,6 +688,8 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
   attr(data, "ownEnc")    <- attribs$ownEnc
   attr(data, "autoenc")   <- attribs$autoenc
   attr(data, "doenc")     <- attribs$doenc
+  attr(data, "fileattrs") <- attribs$fileattrs
+  attr(data, "varattrs")  <- attribs$varattrs
 
 
   if (add_rownames) {

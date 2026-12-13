@@ -68,8 +68,8 @@ Defaults to TRUE.}
 likely not useful to any user.}
 
 \item{override}{\emph{logical}. The filename provided in \code{file} is
-checked for the ending sav. If the file ending is different, nothing is read.
-This option can be used to override this behavior.}
+checked for the ending sav or zsav. If the file ending is different,
+nothing is read. This option can be used to override this behavior.}
 
 \item{convert_dates}{\emph{logical}. Should dates be converted on the fly?}
 
@@ -141,6 +141,13 @@ sav file
 \item \emph{varmatrix} a matrix with information how the data is stored
 \item \emph{var.label} variable labels
 \item \emph{lmissings} missings table if any in longstrings
+\item \emph{fileattrs} a named list of the \verb{DATAFILE ATTRIBUTE}s set on the file, if
+any. Each element is a character vector, with more than one value for an
+attribute array
+\item \emph{varattrs} a named list, by variable, of the \verb{VARIABLE ATTRIBUTE}s set on
+that variable, if any, in the same shape as \code{fileattrs}. Attributes left
+behind for a variable no longer in the file, e.g. after a rename or
+deletion in SPSS, are not included
 }
 }
 \description{
