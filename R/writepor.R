@@ -136,13 +136,25 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
     is.numeric(x) & is.integer(x)
   })
 
-  vartypen <- sapply(dat, function(x) class(x)[[1]])
-  vartyp <- NA
-  vartyp[vartypen == "numeric" | vartypen == "integer" |
-           vartypen == "factor"] <- 0
-  vartyp[vartypen == "character"] <- 1
-  vartyp[vartypen == "Date"] <- 20
-  vartyp[vartypen == "POSIXct"] <- 22
+  vartyp <- vapply(dat, function(x) {
+    if (inherits(x, "POSIXt")) 22
+    else if (inherits(x, "Date")) 20
+    else if (inherits(x, "hms")) 21
+    else if (inherits(x, "difftime")) 25
+    else if (is.factor(x) || is.logical(x) || is.numeric(x)) 0
+    else if (is.character(x)) 1
+    else NA_real_
+  }, NA_real_)
+
+  if (anyNA(vartyp))
+    stop("column ", nvarnames[which(is.na(vartyp))[1]],
+         " has an unsupported class")
+
+  for (v in which(vartyp %in% c(21, 25)))
+    dat[[v]] <- as.vector(as.numeric(dat[[v]], units = "secs"))
+
+  for (v in which(vapply(dat, is.logical, NA)))
+    dat[[v]] <- as.integer(dat[[v]])
 
   if (convert_dates) {
     dates <- which(sapply(dat,

@@ -168,6 +168,12 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
     case 20: // date: SDATE
       fmt[0] = 0; fmt[1] = 10; fmt[2] = 39;
       break;
+    case 21: // time: TIME
+      fmt[0] = 0; fmt[1] = 8; fmt[2] = 21;
+      break;
+    case 25: // time difference: DTIME
+      fmt[0] = 0; fmt[1] = 12; fmt[2] = 25;
+      break;
     case 22: // date and time: DATETIME
       fmt[0] = 0; fmt[1] = 20; fmt[2] = 22;
       break;

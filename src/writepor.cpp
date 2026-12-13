@@ -122,7 +122,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       if (vartypi == 0) {
         // F8.2 for numbers, DATE11 and DATETIME20 for dates
         pfmt1 = isdate == 0 ? 5 : isdate, wfmt1 = pfmt1;
-        pfmt2 = isdate == 0 ? 8 : (isdate == 20 ? 11 : 20), wfmt2 = pfmt2;
+        pfmt2 = isdate == 0 ? 8 : (isdate == 20 ? 11 : (isdate == 21 ? 8 : (isdate == 25 ? 12 : 20))), wfmt2 = pfmt2;
         pfmt3 = isdate == 0 ? 2 : 0, wfmt3 = pfmt3;
       } else {
         pfmt1 = 1, wfmt1 = 1;

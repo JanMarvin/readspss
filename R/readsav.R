@@ -384,28 +384,26 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
     nams   <- names(data)
     isdate <- varmat[, 6] %in% c(20, 23, 24, 28, 29, 30, 38, 39)
     isdatetime <- varmat[, 6] %in% c(22, 41)
-    istime <- varmat[, 6] %in% c(21, 25, 40)
+    istime <- varmat[, 6] %in% c(21, 40)
+    isdur <- varmat[, 6] %in% 25
 
     if (any(isdate)) {
       for (nam in nams[isdate]) {
-        data[[nam]] <- as.Date(as.POSIXct(
-          round(data[[nam]]), origin = "1582-10-14"))
+        data[[nam]] <- convert_to_date(data[[nam]])
       }
     }
     if (any(isdatetime)) {
       for (nam in nams[isdatetime]) {
-        data[[nam]] <- as.POSIXct(
-          data[[nam]],
-          origin = "1582-10-14",
-          tz = "GMT")
+        data[[nam]] <- convert_to_datetime(data[[nam]])
       }
     }
     if (any(istime)) {
-      message(
-        "time format found for:\n",
-        paste(nams[istime], collapse = "\n"),
-        "\ntime variables are not dates and thus not converted."
-      )
+      for (nam in nams[istime])
+        data[[nam]] <- convert_to_time(data[[nam]])
+    }
+    if (any(isdur)) {
+      for (nam in nams[isdur])
+        data[[nam]] <- as.difftime(data[[nam]], units = "secs")
     }
 
   }

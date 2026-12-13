@@ -270,31 +270,26 @@ read_por <- function(file, convert_factors = TRUE, generate_factors = TRUE,
     nams   <- names(data)
     isdate <- fmt[, 1] %in% c(20, 23, 24, 28, 29, 30, 38, 39)
     isdatetime <- fmt[, 1] %in% c(22, 41)
-    istime <- fmt[, 1] %in% c(21, 25, 40)
+    istime <- fmt[, 1] %in% c(21, 40)
+    isdur <- fmt[, 1] %in% 25
 
     if (any(isdate)) {
       for (nam in nams[isdate]) {
-        # the tda function does not always provide integers. in rare cases the
-        # date conversion might be off by a day e.g. "13770950400". This is
-        # avoided by rounding the value first
-        data[[nam]] <- as.Date(as.POSIXct(
-          round(data[[nam]]), origin = "1582-10-14"))
+        data[[nam]] <- convert_to_date(data[[nam]])
       }
     }
     if (any(isdatetime)) {
       for (nam in nams[isdatetime]) {
-        data[[nam]] <- as.POSIXct(
-          data[[nam]],
-          origin = "1582-10-14",
-          tz = "GMT")
+        data[[nam]] <- convert_to_datetime(data[[nam]])
       }
     }
     if (any(istime)) {
-      message(
-        "time format found for:\n",
-        paste(nams[istime], collapse = "\n"),
-        "\ntime variables are not dates and thus not converted."
-      )
+      for (nam in nams[istime])
+        data[[nam]] <- convert_to_time(data[[nam]])
+    }
+    if (any(isdur)) {
+      for (nam in nams[isdur])
+        data[[nam]] <- as.difftime(data[[nam]], units = "secs")
     }
 
   }

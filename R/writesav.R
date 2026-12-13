@@ -30,7 +30,9 @@
 #'  further discrete value as `list(range = c(low, high), value = x)`.
 #'  Strings of up to 8 bytes and longer strings take discrete values only.
 #'  Missings given here replace those found in the attributes of `dat`.
-#' @details Strings are written as UTF-8. Strings longer than 255 bytes are
+#' @details Strings are written as UTF-8. `difftime` and `hms` columns are
+#'  written as seconds. `hms` columns get the format TIME, other time
+#'  differences the format DTIME. Strings longer than 255 bytes are
 #'  split into segments, as SPSS does. Variable names longer
 #'  than 8 characters or in lower case are stored as long variable names.
 #'
@@ -98,7 +100,8 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
     stop("variable names longer than 64 bytes are not supported")
 
   # type of every column. Everything that is not known is rejected ------------
-  # 0 double, 2 integer/factor/logical, 20 date, 22 date and time, 1 string
+  # 0 double, 2 integer/factor/logical, 20 date, 21 time, 22 date and time,
+  # 1 string
   class <- integer(ncols)
 
   for (i in seq_len(ncols)) {
@@ -109,7 +112,11 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
       class[i] <- 20L
     } else if (is.factor(x) || is.logical(x) || is.integer(x)) {
       class[i] <- 2L
-    } else if (is.numeric(x) || inherits(x, "difftime")) {
+    } else if (inherits(x, "hms")) {
+      class[i] <- 21L
+    } else if (inherits(x, "difftime")) {
+      class[i] <- 25L
+    } else if (is.numeric(x)) {
       class[i] <- 0L
     } else if (is.character(x)) {
       class[i] <- 1L
@@ -131,6 +138,10 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
   # strings are written as UTF-8
   for (i in which(class == 1L))
     dat[[i]] <- enc2utf8(dat[[i]])
+
+  # times and time differences (difftime and hms) are stored as seconds
+  for (i in which(class %in% c(21L, 25L)))
+    dat[[i]] <- as.vector(as.numeric(dat[[i]], units = "secs"))
 
   # dates and date times are stored as seconds since 1582-10-14. Date times
   # are stored as the clock time of the time zone.
@@ -284,7 +295,7 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
 
         # codes of factors and the seconds of dates are no longer the values
         # the definition was made for
-        if (is.factor(dat[[i]]) || class[i] %in% c(20L, 22L))
+        if (is.factor(dat[[i]]) || class[i] %in% c(20L, 21L, 22L, 25L))
           next
 
         nm <- as.integer(entry[1])

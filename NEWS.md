@@ -38,7 +38,15 @@
   strings read from a file are written again. `write_sav()` and `write.sav()`
   now compress by default, as haven does, which keeps the files small.
 
-## Bug fixes
+* The conversions of dates, datetimes and times are available as
+  `convert_to_date()`, `convert_to_datetime()` and `convert_to_time()`.
+  Time variables (SPSS formats TIME and MTIME) are now converted by
+  `convert_to_time()`, if `convert_dates = TRUE`. It returns an `hms` object if
+  the namespace of the package hms is loaded and text like `"01:02:03"`
+  otherwise. Time differences (format DTIME) are read as `difftime` in seconds.
+  They used to be numeric with a message. `write_sav()` and `write_por()`
+  write `hms` columns with the format TIME and other `difftime` columns with
+  the format DTIME, both as seconds.
 
 * Numeric values stored as eight spaces in a compressed file are now read
   as `NA`. They used to contain arbitrary values.
@@ -91,6 +99,10 @@
   256, which cannot be read by PSPP, every string had the format `A8`, numbers
   and dates carried invalid formats and a column of empty strings was written
   as numeric.
+
+* `write.por()` writes logical columns and times (`difftime`, `hms`). Columns
+  of a class that cannot be written stop with an error. They used to end the R
+  session.
 
 * `read.sav()` checks the variables of a very long string against its
   declared width before joining them: all segments but the last are 255 wide

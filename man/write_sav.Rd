@@ -84,7 +84,9 @@ is the older name of \code{write_sav()} with the older dotted names of the
 arguments. It is kept so that existing code keeps working.
 }
 \details{
-Strings are written as UTF-8. Strings longer than 255 bytes are
+Strings are written as UTF-8. \code{difftime} and \code{hms} columns are
+written as seconds. \code{hms} columns get the format TIME, other time
+differences the format DTIME. Strings longer than 255 bytes are
 split into segments, as SPSS does. Variable names longer
 than 8 characters or in lower case are stored as long variable names.
 

@@ -561,13 +561,21 @@ test_that("missing values of long strings are written with rownames", {
   expect_equal(attr(read_sav(tmp), "lmissing"), attr(dd, "lmissing"))
 })
 
-test_that("time differences are written as numbers", {
+test_that("time differences and hms are written as times", {
   tmp <- tempfile(fileext = ".sav")
   on.exit(unlink(tmp))
 
-  dd <- data.frame(d = as.difftime(c(1, 2.5), units = "days"))
+  hms <- structure(c(3600, 90061), units = "secs", class = c("hms", "difftime"))
+  dd <- data.frame(m = as.difftime(c(1, 2.5), units = "mins"), h = hms,
+                   d = as.difftime(c(1, 2.5), units = "days"))
   write_sav(dd, tmp)
-  expect_equal(read_sav(tmp)$d, c(1, 2.5))
+  res <- read_sav(tmp)
+
+  expect_s3_class(res$m, "difftime")
+  expect_equal(as.numeric(res$m, units = "secs"), c(60, 150))
+  expect_equal(as.numeric(res$d, units = "secs"), c(86400, 216000))
+  expect_equal(as.character(res$h), c("01:00:00", "25:01:01"))
+  expect_equal(attr(res, "varmatrix")[, 6], c(25, 21, 25))
 })
 
 test_that("strings with more than 36 segments get names", {
@@ -756,4 +764,10 @@ test_that("long labels are written to por files", {
   lab <- strrep("x", 300)
   write_por(data.frame(a = 1:2), por, label = lab)
   expect_equal(attr(read_por(por), "label"), lab)
+})
+
+test_that("dates and times are converted", {
+  expect_equal(convert_to_date(13797216000), as.Date("2020-01-01"))
+  expect_equal(convert_to_datetime(13797219723),
+               as.POSIXct("2020-01-01 01:02:03", tz = "GMT"))
 })
