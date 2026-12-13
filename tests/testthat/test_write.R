@@ -536,6 +536,24 @@ test_that("the dictionary of very long strings is laid out as SPSS expects", {
   }
 })
 
+test_that("file endings are matched case insensitively", {
+  dd <- data.frame(a = 1:2, s = c("a", "b"), stringsAsFactors = FALSE)
+
+  sav <- tempfile(fileext = ".SAV")
+  write_sav(dd, sav)
+  expect_equal(read_sav(sav)$a, dd$a)
+
+  zsav <- tempfile(fileext = ".ZSAV")
+  write_sav(dd, zsav)
+  magic <- rawToChar(readBin(zsav, "raw", 8))
+  expect_equal(magic, "$FL3@(#)")
+  expect_equal(read_sav(zsav)$a, dd$a)
+
+  por <- tempfile(fileext = ".POR")
+  write_por(dd, por)
+  expect_equal(read_por(por)[[1]], dd$a)
+})
+
 test_that("write_sav() reports files that cannot be created", {
   dd <- data.frame(a = 1)
   expect_error(write_sav(dd, file.path(tempdir(), "no_such_dir", "x.sav")),

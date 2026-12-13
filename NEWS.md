@@ -143,6 +143,10 @@
   for a file written in the session's own encoding, as `write.por()` did
   before.
 
+* `write.sav()` recognizes a `.ZSAV` file ending the same as `.zsav`. The
+  comparison was case sensitive, so an uppercase ending silently wrote an
+  uncompressed sav file instead.
+
 * `read.sav()` checks the variables of a very long string against its
   declared width before joining them: all segments but the last are 255 wide
   and the last one fits the rest. Files that do not match give a warning and

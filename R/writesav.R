@@ -490,7 +490,7 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
     lmiss = lmiss
   )
 
-  if (file_ext(filepath) == "zsav")
+  if (tolower(file_ext(filepath)) == "zsav")
     is_zsav <- TRUE
 
   tempPath <- tempfile("readspss_zsa_", fileext = ".tmp")
