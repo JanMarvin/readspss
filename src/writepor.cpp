@@ -18,6 +18,7 @@
 #include <Rcpp.h>
 #include <stdint.h>
 #include <string>
+#include <vector>
 #include <fstream>
 #include <streambuf>
 #include <locale>
@@ -237,24 +238,31 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     // #nocov end
 
 
+    // convert every column once instead of every cell
+    std::vector<Rcpp::NumericVector> numcol(static_cast<size_t>(k));
+    std::vector<Rcpp::CharacterVector> chrcol(static_cast<size_t>(k));
+
+    for (int32_t j = 0; j < k; ++j) {
+      if (vtyp[j] == 0)
+        numcol[static_cast<size_t>(j)] = Rcpp::as<Rcpp::NumericVector>(dat[j]);
+      else
+        chrcol[static_cast<size_t>(j)] = Rcpp::as<Rcpp::CharacterVector>(dat[j]);
+    }
+
     for (int64_t i = 0; i < n; ++i) {
+
+      Rcpp::checkUserInterrupt();
+
       for (int32_t j = 0; j < k; ++j) {
 
-        Rcpp::checkUserInterrupt();
-
-
         int32_t const type = vtyp[j];
-        // Rprintf("vtyp: %d\n", type);
-        // Rprintf("k: %d; n: %d\n", j, i);
 
         switch(type)
         {
 
         case 0:
         {
-          double val_d = Rcpp::as<Rcpp::NumericVector>(dat[j])[i];
-
-          // Rcout << pfnum(val_d) << std::endl;
+          double val_d = numcol[static_cast<size_t>(j)][i];
 
           if ( (R_IsNA(val_d)) | R_IsNaN(val_d) | std::isinf(val_d) ) {
             file += "*.";
@@ -269,13 +277,12 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
           default:
           {
 
-            Rcpp::CharacterVector cv_s = NA_STRING;
-            cv_s = Rcpp::as<Rcpp::CharacterVector>(dat[j])[i];
+            SEXP const elt = chrcol[static_cast<size_t>(j)][i];
 
             std::string val_s = "";
 
-            if (cv_s[0] != NA_STRING)
-              val_s = Rcpp::as<std::string>(cv_s);
+            if (elt != NA_STRING)
+              val_s = Rcpp::as<std::string>(elt);
 
             file += writestr(val_s, 0);
             break;
