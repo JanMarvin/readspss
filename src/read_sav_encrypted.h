@@ -259,7 +259,8 @@ static bool
 
     for (; *input; input += 2)
     {
-      int32_t c = decode_password_2bytes (input[0], input[1]);
+      int32_t c = decode_password_2bytes (static_cast<uint8_t>(input[0]),
+                                             static_cast<uint8_t>(input[1]));
       if (!c)
         return false;
       *output++ = static_cast<char>(c);
