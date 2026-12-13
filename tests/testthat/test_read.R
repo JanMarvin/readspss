@@ -212,6 +212,23 @@ test_that("damaged files give errors", {
   }
 })
 
+test_that("por records of a variable before the first variable give errors", {
+  fp <- system.file("extdata", "electric.por", package = "readspss")
+  raw <- readBin(fp, "raw", file.size(fp))
+
+  # the first variable record follows the precision record
+  pos <- grepRaw("5B/\r\n7", raw, fixed = TRUE) + 5L
+
+  for (rec in c("8", "9", "A", "B")) {
+    tmp <- tempfile(fileext = ".por")
+    bad <- raw
+    bad[pos] <- charToRaw(rec)
+    writeBin(bad, tmp)
+    expect_error(read_por(tmp), "without a variable")
+    unlink(tmp)
+  }
+})
+
 test_that("four byte UTF-8 characters are kept", {
   tmp <- tempfile(fileext = ".sav")
   on.exit(unlink(tmp))

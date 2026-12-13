@@ -462,6 +462,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         std::string misslen;
         misslen = readtostring(por);
 
+        if (varnames.empty())
+          Rcpp::stop("Missing values without a variable in portable file.");
+
         // char for > 0 otherwise its integer
         size_t pos = 0;
         pos = static_cast<size_t>(distance(varnames.begin(), find(varnames.begin(),
@@ -500,6 +503,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         std::string lowthrux;
         lowthrux = readtostring(por);
 
+        if (varnames.empty())
+          Rcpp::stop("Missing range without a variable in portable file.");
+
         std::string varname;
         size_t pos = 0;
 
@@ -526,6 +532,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         std::string xthruhigh;
         xthruhigh = readtostring(por);
+
+        if (varnames.empty())
+          Rcpp::stop("Missing range without a variable in portable file.");
 
         std::string varname;
         size_t pos = 0;
@@ -556,6 +565,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (debug)
           Rcpp::Rcout << "--- B ---" << std::endl;
         // #nocov end
+        if (varnames.empty())
+          Rcpp::stop("Missing range without a variable in portable file.");
+
         std::string varname;
 
         size_t pos = 0;
