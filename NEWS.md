@@ -80,6 +80,23 @@
   now a tempfile instead of a file in the working directory. Variable
   labels longer than 255 bytes are truncated with a warning.
 
+* `write.sav()` writes very long strings as SPSS expects them. The short
+  names of the variables are now the upper case long names, which is needed
+  for SPSS to join the segments of a very long string, a last segment of
+  252 bytes has the full width and strings with more than 36 segments get
+  names. Before, SPSS opened such strings as several variables.
+
+* `write.por()` writes widths and formats of strings and numbers the way SPSS
+  and PSPP expect. Strings of 249 to 255 bytes were written with a width of
+  256, which cannot be read by PSPP, every string had the format `A8`, numbers
+  and dates carried invalid formats and a column of empty strings was written
+  as numeric.
+
+* `read.sav()` checks the variables of a very long string against its
+  declared width before joining them: all segments but the last are 255 wide
+  and the last one fits the rest. Files that do not match give a warning and
+  the variables stay separate. Files read so far were not affected.
+
 # readspss 0.20
 
 ## Bug fixes

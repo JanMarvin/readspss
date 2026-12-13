@@ -469,6 +469,62 @@ test_that("a very long string that fills its segments has a last segment of full
   }
 })
 
+test_that("the dictionary of very long strings is laid out as SPSS expects", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  for (w in c(256L, 503L, 504L, 505L, 756L, 1008L, 9500L, 32767L)) {
+    dd <- data.frame(id = 1:2, "Long Text" = c(strrep("a", w), "b"),
+                     check.names = FALSE, stringsAsFactors = FALSE)
+    write_sav(dd, tmp, compress = FALSE)
+
+    con <- file(tmp, "rb")
+    raw <- readBin(con, "raw", file.size(tmp))
+    close(con)
+
+    # walk the variable records of the dictionary
+    pos <- 177L
+    width <- integer()
+    name <- character()
+    while (readBin(raw[pos + 0:3], "integer", endian = "little") == 2L) {
+      vtype <- readBin(raw[pos + 4:7], "integer", endian = "little")
+      hlabel <- readBin(raw[pos + 8:11], "integer", endian = "little")
+      nmiss <- readBin(raw[pos + 12:15], "integer", endian = "little")
+      name <- c(name, trimws(rawToChar(raw[pos + 24:31])))
+      width <- c(width, vtype)
+      pos <- pos + 32L
+      if (hlabel == 1L) {
+        len <- readBin(raw[pos + 0:3], "integer", endian = "little")
+        pos <- pos + 4L + as.integer(ceiling(len / 4) * 4)
+      }
+      pos <- pos + 8L * abs(nmiss)
+    }
+
+    # continuation records of wide strings have the type -1
+    real <- width != -1L
+    name <- name[real]
+    width <- width[real]
+
+    nseg <- as.integer(ceiling(w / 252))
+    seg <- 2L:(nseg + 1L)
+
+    # the first segment carries the upper case long name, the others its
+    # first letters and a suffix. Every name is unique
+    expect_equal(name[seg[1]], "LONGTEXT", info = w)
+    expect_true(all(startsWith(name[seg[-1]], "LONGT")), info = w)
+    expect_false(anyDuplicated(name) > 0L, info = w)
+    expect_length(name, nseg + 1L)
+
+    # all segments are 255 wide, the last holds the rest, but a last segment
+    # of 252 bytes has to be 255 wide as well
+    rest <- w - 252L * (nseg - 1L)
+    expect_equal(width[seg], c(rep(255L, nseg - 1L), if (rest == 252L) 255L else rest),
+                 info = w)
+
+    expect_equal(read_sav(tmp)[[2]], dd[[2]], info = w)
+  }
+})
+
 test_that("strings with more than 36 segments get names", {
   tmp <- tempfile(fileext = ".sav")
   on.exit(unlink(tmp))

@@ -9,8 +9,7 @@ coverage](https://codecov.io/gh/JanMarvin/readspss/branch/main/graph/badge.svg)]
 R package using Rcpp to parse an SPSS file into a data.frame().
 Currently `read_sav` and `read_por` are the main functions and feature
 of this package. Writing of SPSS files is provided by `write_por` and
-`write_sav`. Writing is limited to uncompressed por and sav files and to
-compressed sav file.
+`write_sav`. Writing is available for por, sav and zsav files.
 
 It works. Its read function is extensively tested on approximately 600+
 sav-files and ~100 por-files. The code is maturing and is frequently
@@ -49,9 +48,15 @@ timestamp.
 
 Reading of sav and por files is considered feature complete.
 
-Writing of (un)compressed sav and por files is implemented and
-considered working. Unsupported features are reading and writing of
-dates (might no longer be true) and writing of long strings.
+Writing of (un)compressed sav, zsav and por files is implemented and
+considered working. Strings of up to 32767 bytes, labels, user defined
+missing values, dates and date times are written. Files written by
+`write_sav` and `write_por` were opened and saved again in SPSS
+(see `tools/spss-writer-notes.md`).
+
+Functions come in snake case (`read_sav()`) and in the dotted legacy
+spelling (`read.sav()`). `read_sav()` can read selected rows and columns
+only with `select_rows` and `select_cols`.
 
 ## Installation
 
