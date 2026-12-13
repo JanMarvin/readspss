@@ -92,8 +92,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // writesav
-void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info, uint8_t compress, bool debug, bool is_zsav, const char * tempPath);
-RcppExport SEXP _readspss_writesav(SEXP filePathSEXP, SEXP datSEXP, SEXP infoSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP is_zsavSEXP, SEXP tempPathSEXP) {
+void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info, uint8_t compress, bool debug, bool is_zsav, const char * tempPath, bool big_endian);
+RcppExport SEXP _readspss_writesav(SEXP filePathSEXP, SEXP datSEXP, SEXP infoSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP is_zsavSEXP, SEXP tempPathSEXP, SEXP big_endianSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
@@ -103,7 +103,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type debug(debugSEXP);
     Rcpp::traits::input_parameter< bool >::type is_zsav(is_zsavSEXP);
     Rcpp::traits::input_parameter< const char * >::type tempPath(tempPathSEXP);
-    writesav(filePath, dat, info, compress, debug, is_zsav, tempPath);
+    Rcpp::traits::input_parameter< bool >::type big_endian(big_endianSEXP);
+    writesav(filePath, dat, info, compress, debug, is_zsav, tempPath, big_endian);
     return R_NilValue;
 END_RCPP
 }
@@ -115,7 +116,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readspss_readpor", (DL_FUNC) &_readspss_readpor, 4},
     {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 6},
     {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 2},
-    {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 7},
+    {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 8},
     {NULL, NULL, 0}
 };
 

@@ -487,7 +487,8 @@ write_sav <- function(dat, filepath, label, add_rownames = FALSE,
   tempPath <- tempfile("readspss_zsa_", fileext = ".tmp")
   on.exit(unlink(tempPath), add = TRUE)
 
-  writesav(filepath, dat, info, compress, debug, is_zsav, tempPath)
+  writesav(filepath, dat, info, compress, debug, is_zsav, tempPath,
+           .Platform$endian == "big")
 }
 
 #' @param add.rownames,convert.dates the older names of `add_rownames` and

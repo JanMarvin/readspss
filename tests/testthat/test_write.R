@@ -766,6 +766,56 @@ test_that("long labels are written to por files", {
   expect_equal(attr(read_por(por), "label"), lab)
 })
 
+test_that("big endian files are written and read", {
+
+  d <- data.frame(
+    a = c(1.5, NA, 3),
+    b = c("x", "yy", ""),
+    d = as.Date("2020-01-01") + 0:2,
+    t = as.POSIXct("2020-01-01 01:02:03", tz = "GMT") + 0:2,
+    s = c(strrep("a", 300), "b", "c"),
+    f = factor(c("u", "v", "u")),
+    stringsAsFactors = FALSE
+  )
+  d$dur <- as.difftime(c(1, 2, 3), units = "hours")
+  attr(d$a, "label") <- "a label"
+
+  files <- expand.grid(ext = c("sav", "zsav"), compress = c(FALSE, TRUE),
+                       stringsAsFactors = FALSE)
+  le <- be <- character(nrow(files))
+
+  for (i in seq_len(nrow(files))) {
+    le[i] <- tempfile(fileext = paste0(".", files$ext[i]))
+    be[i] <- tempfile(fileext = paste0(".", files$ext[i]))
+    write_sav(d, le[i], compress = files$compress[i], missings = list(s = "b"))
+  }
+
+  # the writer uses the byte order of the system, set the other one here
+  ns <- asNamespace("readspss")
+  trace("writesav", quote(big_endian <- TRUE), where = ns, print = FALSE)
+  on.exit(untrace("writesav", where = ns), add = TRUE)
+  for (i in seq_len(nrow(files)))
+    write_sav(d, be[i], compress = files$compress[i], missings = list(s = "b"))
+
+  for (i in seq_len(nrow(files))) {
+    # layout code 2 as int32
+    expect_equal(readBin(le[i], "raw", 68L)[65:68], as.raw(c(2, 0, 0, 0)))
+    expect_equal(readBin(be[i], "raw", 68L)[65:68], as.raw(c(0, 0, 0, 2)))
+
+    expect_silent(got_le <- read_sav(le[i]))
+    expect_silent(got_be <- read_sav(be[i]))
+
+    expect_equal(attr(got_be, "varmatrix"), attr(got_le, "varmatrix"))
+    expect_equal(attr(got_be, "lmissing"), list(s = "b"))
+    for (nam in names(d))
+      expect_equal(got_be[[nam]], got_le[[nam]])
+    expect_equal(c(attr(got_le, "endian"), attr(got_be, "endian")), c(2, 1))
+    expect_equal(got_be$d, d$d)
+    expect_equal(got_be$t, d$t)
+    expect_equal(got_be$s, replace(d$s, 2, NA))
+  }
+})
+
 test_that("dates and times are converted", {
   expect_equal(convert_to_date(13797216000), as.Date("2020-01-01"))
   expect_equal(convert_to_datetime(13797219723),

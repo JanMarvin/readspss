@@ -21,6 +21,7 @@
 #include <vector>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <streambuf>
 
@@ -43,7 +44,7 @@
 // [[Rcpp::export]]
 void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
               uint8_t compress, bool debug, bool is_zsav,
-              const char * tempPath)
+              const char * tempPath, bool big_endian)
 {
   fields_t fields;
   fields.col = info["col"];
@@ -87,7 +88,13 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
   if (!sav.is_open())
     Rcpp::stop("Could not open %s for writing.", filePath);
 
-  bool const swapit = false;
+  // big_endian is the byte order of the file, bytes are swapped if the system
+  // has the other one
+  int32_t const probe = 1;
+  unsigned char first_byte = 0;
+  memcpy(&first_byte, &probe, 1);
+  bool const host_big = first_byte == 0;
+  bool const swapit = big_endian != host_big;
 
   int32_t rtype = 0, subtyp = 0, size = 0, count = 0;
 
@@ -182,8 +189,11 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
       break;
     }
 
-    sav.write(reinterpret_cast<const char*>(fmt), 4);
-    sav.write(reinterpret_cast<const char*>(fmt), 4);
+    int32_t const fmt32 = static_cast<int32_t>(
+      (static_cast<uint32_t>(fmt[2]) << 16) |
+      (static_cast<uint32_t>(fmt[1]) << 8) | static_cast<uint32_t>(fmt[0]));
+    writebin(fmt32, sav, swapit);
+    writebin(fmt32, sav, swapit);
 
     std::string nvarname = Rcpp::as<std::string>(fname[i]);
     nvarname.resize(8, ' ');
@@ -305,7 +315,7 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
       -1,        // machine code
       1,         // IEEE floating point
       1,         // bytecode compression
-      2,         // little endian
+      big_endian ? 1 : 2, // endianness
       65001      // UTF-8
     };
     for (int32_t m = 0; m < 8; ++m) {
@@ -378,9 +388,14 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
       std::string const vn = Rcpp::as<std::string>(lmissnames[i]);
       Rcpp::CharacterVector vals = Rcpp::as<Rcpp::CharacterVector>(lmiss[i]);
 
-      int32_t const vnlen = static_cast<int32_t>(vn.size());
+      int32_t vnlen = static_cast<int32_t>(vn.size());
       int8_t const nvals = static_cast<int8_t>(vals.size());
-      int32_t const vlen = 8;
+      int32_t vlen = 8;
+
+      if (swapit) {
+        vnlen = swap_endian(vnlen);
+        vlen = swap_endian(vlen);
+      }
 
       payload.append(reinterpret_cast<const char *>(&vnlen), sizeof(vnlen));
       payload += vn;

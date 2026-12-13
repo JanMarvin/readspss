@@ -48,6 +48,10 @@
   write `hms` columns with the format TIME and other `difftime` columns with
   the format DTIME, both as seconds.
 
+* The formats of variables in big endian files were read with the bytes in the
+  wrong order. `write_sav()` writes the byte order of the system, formats
+  included.
+
 * Numeric values stored as eight spaces in a compressed file are now read
   as `NA`. They used to contain arbitrary values.
 

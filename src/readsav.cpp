@@ -18,6 +18,7 @@
 #include <Rcpp.h>
 #include <stdint.h>
 #include <string>
+#include <utility>
 #include <fstream>
 #include <streambuf>
 
@@ -267,6 +268,14 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         unk52 = readbin(unk52, sav, swapit);
         unk53 = readbin(unk53, sav, swapit);
         unk54 = readbin(unk54, sav, swapit);
+
+        // the bytes of a format are the bytes of an int32_t
+        if (swapit) {
+          std::swap(unk41, unk44);
+          std::swap(unk42, unk43);
+          std::swap(unk51, unk54);
+          std::swap(unk52, unk53);
+        }
 
         // Store vars in matrix export as attr varmat
         Rcpp::NumericMatrix varmat(1,11);

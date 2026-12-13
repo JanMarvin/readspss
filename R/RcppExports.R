@@ -90,7 +90,7 @@ writepor <- function(filePath, dat) {
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-writesav <- function(filePath, dat, info, compress, debug, is_zsav, tempPath) {
-    invisible(.Call(`_readspss_writesav`, filePath, dat, info, compress, debug, is_zsav, tempPath))
+writesav <- function(filePath, dat, info, compress, debug, is_zsav, tempPath, big_endian) {
+    invisible(.Call(`_readspss_writesav`, filePath, dat, info, compress, debug, is_zsav, tempPath, big_endian))
 }
 
