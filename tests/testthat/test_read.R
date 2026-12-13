@@ -392,6 +392,17 @@ test_that("encrypted", {
   expect_true(all.equal(df_u, df_e, check.attributes = FALSE))
 })
 
+test_that("decrypted copies are not left behind", {
+  expect_error(suppressMessages(read.sav(fle, pass = "wrong")))
+
+  # cut inside the dictionary, the data is decrypted but can not be read
+  cut <- tempfile(fileext = ".sav")
+  writeBin(readBin(fle, "raw", 36L + 16L * 40L), cut)
+  expect_error(suppressWarnings(read.sav(cut, pass = "pspp")))
+  expect_false(file.exists(".readspss_enc_tmp_file"))
+  expect_length(list.files(tempdir(), "^readspss_enc_"), 0L)
+})
+
 #### por test ####
 
 

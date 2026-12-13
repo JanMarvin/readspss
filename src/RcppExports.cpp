@@ -34,8 +34,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readencrypted
-Rcpp::List readencrypted(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, std::string const pass, Rcpp::NumericVector selrows, Rcpp::IntegerVector selfields);
-RcppExport SEXP _readspss_readencrypted(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP passSEXP, SEXP selrowsSEXP, SEXP selfieldsSEXP) {
+Rcpp::List readencrypted(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, std::string const pass, Rcpp::NumericVector selrows, Rcpp::IntegerVector selfields, std::string const tempPath);
+RcppExport SEXP _readspss_readencrypted(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP passSEXP, SEXP selrowsSEXP, SEXP selfieldsSEXP, SEXP tempPathSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -46,7 +46,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string const >::type pass(passSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type selrows(selrowsSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type selfields(selfieldsSEXP);
-    rcpp_result_gen = Rcpp::wrap(readencrypted(filePath, debug, encStr, ownEnc, pass, selrows, selfields));
+    Rcpp::traits::input_parameter< std::string const >::type tempPath(tempPathSEXP);
+    rcpp_result_gen = Rcpp::wrap(readencrypted(filePath, debug, encStr, ownEnc, pass, selrows, selfields, tempPath));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -112,7 +113,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_readspss_boost_split", (DL_FUNC) &_readspss_boost_split, 1},
     {"_readspss_fast_factor", (DL_FUNC) &_readspss_fast_factor, 2},
-    {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 7},
+    {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 8},
     {"_readspss_readpor", (DL_FUNC) &_readspss_readpor, 4},
     {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 6},
     {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 2},

@@ -121,7 +121,7 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
     tmp <- tempfile()
     download.file(file, tmp, quiet = TRUE, mode = "wb")
     filepath <- tmp
-    on.exit(unlink(filepath))
+    on.exit(unlink(filepath), add = TRUE)
   } else {
     # construct filepath and read file
     filepath <- get.filepath(file)
@@ -229,8 +229,12 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
       warning("pass longer than 10 characters. most likely unwanted")
     }
 
+    # the decrypted copy is removed even if reading fails
+    tempPath <- tempfile("readspss_enc_", fileext = ".tmp")
+    on.exit(unlink(tempPath), add = TRUE)
+
     data <- readencrypted(filepath, debug, encStr, ownEnc, pass, selrows,
-                          selfields)
+                          selfields, tempPath)
   }
 
   attribs <- attributes(data)

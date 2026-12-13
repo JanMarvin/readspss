@@ -32,11 +32,12 @@ fast_factor <- function(x, y) {
 #' @param pass passkey required for encoding
 #' @param selrows sorted zero based rows to read, all if empty
 #' @param selfields zero based variables to read, all if empty
+#' @param tempPath path of the file the decrypted data is written to
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readencrypted <- function(filePath, debug, encStr, ownEnc, pass, selrows, selfields) {
-    .Call(`_readspss_readencrypted`, filePath, debug, encStr, ownEnc, pass, selrows, selfields)
+readencrypted <- function(filePath, debug, encStr, ownEnc, pass, selrows, selfields, tempPath) {
+    .Call(`_readspss_readencrypted`, filePath, debug, encStr, ownEnc, pass, selrows, selfields, tempPath)
 }
 
 #' Reads the binary SPSS file

@@ -32,7 +32,8 @@
 #include "readsav.h"
 
 
-int32_t encryptfile (const char * filePath, std::string &outpath, std::string pass)
+int32_t encryptfile (const char * filePath, std::string const &outpath,
+                     std::string pass)
 {
   uint8_t inblock[36];
   char pw[11];
@@ -74,9 +75,10 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
       sav.seekg(36, std::ios_base::beg);
     }
 
-    // file is written into a temp file
-    const std::string tempstr = ".readspss_enc_tmp_file";
-    std::fstream outfile (tempstr, std::ios::out | std::ios::binary);
+    // the decrypted file is written to a file in the session temp directory
+    std::fstream outfile (outpath, std::ios::out | std::ios::binary);
+    if (!outfile.is_open())
+      Rcpp::stop("Could not open the temporary file %s.", outpath);
 
     /* Decrypt entire input. */
     while (sav.read ((char*)inblock, 16))
@@ -89,9 +91,6 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
       outfile.write((char *)(&outblock[0]), 16);
     }
     outfile.close();
-
-    // this is returned as this file is read
-    outpath = tempstr;
 
     return 0;
 
@@ -111,6 +110,7 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
 //' @param pass passkey required for encoding
 //' @param selrows sorted zero based rows to read, all if empty
 //' @param selfields zero based variables to read, all if empty
+//' @param tempPath path of the file the decrypted data is written to
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -120,9 +120,10 @@ Rcpp::List readencrypted(const char * filePath, const bool debug,
                          std::string const ownEnc,
                          std::string const pass,
                          Rcpp::NumericVector selrows,
-                         Rcpp::IntegerVector selfields) {
+                         Rcpp::IntegerVector selfields,
+                         std::string const tempPath) {
 
-  std::string outPath;
+  std::string const outPath = tempPath;
   Rcpp::List df;
 
   // encrypt the sav-file
