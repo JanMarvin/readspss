@@ -23,8 +23,8 @@
 #' @param debug _logical_ provides additional debug information. Most
 #' likely not useful to any user.
 #'@param override _logical_. The filename provided in `file` is
-#' checked for the ending sav. If the file ending is different, nothing is read.
-#' This option can be used to override this behavior.
+#' checked for the ending sav or zsav. If the file ending is different,
+#' nothing is read. This option can be used to override this behavior.
 #'@param convert_dates _logical_. Should dates be converted on the fly?
 #'@param add_rownames _logical._ If `TRUE`, the first column will be
 #'  used as rownames. Variable will be dropped afterwards.
@@ -133,8 +133,8 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
 
   if ((tolower(file) != "sav" && tolower(file) != "zsav") &&
       !isTRUE(override)) {
-    warning("Filending is not sav.
-             Use Override if this check should be ignored.")
+    warning("File ending is not sav or zsav.
+             Use override if this check should be ignored.")
     return(NULL)
   }
 

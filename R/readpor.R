@@ -69,8 +69,8 @@ read_por <- function(file, convert_factors = TRUE, generate_factors = TRUE,
 
   if ((tolower(file) != "por") &&
       !isTRUE(override)) {
-    warning("Filending is not por.
-             Use Override if this check should be ignored.")
+    warning("File ending is not por.
+             Use override if this check should be ignored.")
     return(NULL)
   }
 
