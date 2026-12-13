@@ -126,6 +126,17 @@
   written, date times lost their time and names that agreed in their first
   eight characters were written twice.
 
+* `write.por()` writes strings in `to_encoding` ("CP1252" by default) as
+  documented. The conversion was never carried out, so a por file held
+  whatever encoding the R session used, which could differ from the encoding
+  declared by `to_encoding` and from what `read.por()` assumed on reading it
+  back. A character with no representation in `to_encoding` is replaced by
+  the hex codes of its original bytes and reported in a warning, rather than
+  turning the whole string into `NA` or silently losing it. `read.por()` now
+  defaults `from_encoding` to "CP1252" to match; pass `from_encoding = NULL`
+  for a file written in the session's own encoding, as `write.por()` did
+  before.
+
 * `read.sav()` checks the variables of a very long string against its
   declared width before joining them: all segments but the last are 255 wide
   and the last one fits the rest. Files that do not match give a warning and

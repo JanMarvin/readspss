@@ -805,6 +805,46 @@ test_that("por files keep value labels, date times and distinct names", {
                           tz = "GMT"))
 })
 
+test_that("por files round trip characters covered by to_encoding", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(s = c("a\u00e4\u00f6\u00fc\u00df", "plain"),
+                   stringsAsFactors = FALSE)
+
+  # read_por() returns text in the session encoding
+  skip_if(anyNA(iconv(dd$s, "UTF-8", "")),
+          "the session encoding cannot hold the characters")
+
+  expect_silent(write_por(dd, por))
+  expect_equal(read_por(por)[[1]], dd$s)
+})
+
+test_that("por files hex escape characters not covered by to_encoding", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(s = c(paste0("a", intToUtf8(0x1F600), "b"), "plain"),
+                   stringsAsFactors = FALSE)
+  expect_warning(write_por(dd, por),
+                 "replaced by hex codes of their original bytes")
+
+  got <- read_por(por)
+  expect_equal(got[[1]][2], "plain")
+  expect_true(grepl("^a<[0-9a-f]{2}>", got[[1]][1]))
+
+  # the width is that of the written string a<f0><9f><98><80>b, 18 in base 30
+  raw <- readBin(por, "raw", file.size(por))
+  txt <- rawToChar(raw[!raw %in% as.raw(c(10, 13))])
+  expect_true(grepl("7I/1/S", txt, fixed = TRUE, useBytes = TRUE))
+
+  # a string that fits before the conversion may not fit after it
+  long <- data.frame(s = paste0(strrep("a", 250), intToUtf8(0x1F600)),
+                     stringsAsFactors = FALSE)
+  expect_error(suppressWarnings(write_por(long, por)),
+               "Strings longer than 255")
+})
+
 test_that("big endian files are written and read", {
 
   d <- data.frame(

@@ -60,6 +60,8 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     Rcpp::List labtabs = Rcpp::as<Rcpp::List>(dat.attr("labtab"));
     Rcpp::List missings = Rcpp::as<Rcpp::List>(dat.attr("missings"));
 
+    bool lossy = false;
+
     int32_t nolabtab = 0;
 
 
@@ -114,7 +116,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       file += pnum1(vartypi);
       file += "/";
 
-      file += writestr(nvarname, 0);
+      file += writestr(Riconv2(nvarname, toEncoding, lossy), 0);
 
       int32_t pfmt1 = 0, wfmt1 = 0;
       int32_t pfmt2 = 8, wfmt2 = 8;
@@ -161,7 +163,8 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
           file += pfnum(Rcpp::as<double>(missings[nvarname]));
           file += "/";
         } else {
-          file += writestr(Rcpp::as<std::string>(missings[nvarname]), 0);
+          std::string const missval = Rcpp::as<std::string>(missings[nvarname]);
+          file += writestr(Riconv2(missval, toEncoding, lossy), 0);
         }
 
       }
@@ -178,7 +181,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
         std::string lab = Rcpp::as<std::string>(label(i));
 
-        file += writestr(lab,0);
+        file += writestr(Riconv2(lab, toEncoding, lossy), 0);
       }
 
     }
@@ -203,7 +206,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
       file += pnum1(1); // nolab
       file += "/";
-      file += writestr(nlabs, 0); // labelsetnam
+      file += writestr(Riconv2(nlabs, toEncoding, lossy), 0); // labelsetnam
 
       file += pnum1(static_cast<int32_t>(labtab.size())); // labnums
       file += "/";
@@ -221,7 +224,8 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
         file += pfnum(labtab(j));
         file += "/";
-        file += writestr(Rcpp::as<std::string>(labtn(j)), 0);
+        std::string const labtext = Rcpp::as<std::string>(labtn(j));
+        file += writestr(Riconv2(labtext, toEncoding, lossy), 0);
 
       }
 
@@ -243,10 +247,12 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     std::vector<Rcpp::CharacterVector> chrcol(static_cast<size_t>(k));
 
     for (int32_t j = 0; j < k; ++j) {
-      if (vtyp[j] == 0)
+      if (vtyp[j] == 0) {
         numcol[static_cast<size_t>(j)] = Rcpp::as<Rcpp::NumericVector>(dat[j]);
-      else
-        chrcol[static_cast<size_t>(j)] = Rcpp::as<Rcpp::CharacterVector>(dat[j]);
+      } else {
+        Rcpp::CharacterVector const orig = Rcpp::as<Rcpp::CharacterVector>(dat[j]);
+        chrcol[static_cast<size_t>(j)] = Riconv2(orig, toEncoding, lossy);
+      }
     }
 
     for (int64_t i = 0; i < n; ++i) {
@@ -291,8 +297,6 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       }
     }
 
-    // file = Riconv2(file, toEncoding);
-
     // end with a "Z" even if the line is already
     // 80 chars long
     if ( file.size() % 80 == 0)
@@ -310,6 +314,11 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     por << file;
 
     por.close();
+
+    if (lossy)
+      Rcpp::warning("Characters without a representation in %s were "
+                    "replaced by hex codes of their original bytes.",
+                    toEncoding.c_str());
 
   }
 }

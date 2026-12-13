@@ -10,7 +10,7 @@ read_por(
   convert_factors = TRUE,
   generate_factors = TRUE,
   encoding = TRUE,
-  from_encoding = NULL,
+  from_encoding = "CP1252",
   use_missings = TRUE,
   debug = FALSE,
   override = FALSE,
@@ -23,7 +23,7 @@ read.por(
   convert.factors = TRUE,
   generate.factors = TRUE,
   encoding = TRUE,
-  fromEncoding = NULL,
+  fromEncoding = "CP1252",
   use.missings = TRUE,
   debug = FALSE,
   override = FALSE,
@@ -48,9 +48,10 @@ partial labels into factors. e.g. 1 - low and 5 - high are provided, labels
 will try the charcode stored inside the por-file. If this value is 2 or not
 available, \code{from_encoding} can be used to change encoding.}
 
-\item{from_encoding}{\emph{character} encoding of the imported file. This
-information is stored inside the por-file, but is currently unused. Still
-this option can be used to define the initial encoding by hand.}
+\item{from_encoding}{\emph{character} encoding of the por-file. Por-files do not
+store their encoding, and \code{write_por()} writes "CP1252" by default, so this
+is also the default here. Pass \code{NULL} for a file written in the session's
+own encoding, as \code{write_por()} did before readspss 0.21.}
 
 \item{use_missings}{\emph{logical} should missing values be converted.
 Defaults to TRUE.}

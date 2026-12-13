@@ -15,9 +15,10 @@
 #'@param encoding _logical_ shall values be converted? If true, `read.por()`
 #' will try the charcode stored inside the por-file. If this value is 2 or not
 #' available, `from_encoding` can be used to change encoding.
-#'@param from_encoding _character_ encoding of the imported file. This
-#' information is stored inside the por-file, but is currently unused. Still
-#' this option can be used to define the initial encoding by hand.
+#'@param from_encoding _character_ encoding of the por-file. Por-files do not
+#' store their encoding, and `write_por()` writes "CP1252" by default, so this
+#' is also the default here. Pass `NULL` for a file written in the session's
+#' own encoding, as `write_por()` did before readspss 0.21.
 #'@param use_missings _logical_ should missing values be converted.
 #' Defaults to TRUE.
 #' @param debug _logical_ provides additional debug information. Most
@@ -46,7 +47,7 @@
 #' @importFrom utils download.file localeToCharset
 #' @export
 read_por <- function(file, convert_factors = TRUE, generate_factors = TRUE,
-                     encoding = TRUE, from_encoding = NULL, use_missings = TRUE,
+                     encoding = TRUE, from_encoding = "CP1252", use_missings = TRUE,
                      debug = FALSE, override = FALSE, convert_dates = TRUE,
                      add_rownames = FALSE) {
 
@@ -315,7 +316,7 @@ read_por <- function(file, convert_factors = TRUE, generate_factors = TRUE,
 #' @rdname read_por
 #' @export
 read.por <- function(file, convert.factors = TRUE, generate.factors = TRUE,
-                     encoding = TRUE, fromEncoding = NULL, use.missings = TRUE,
+                     encoding = TRUE, fromEncoding = "CP1252", use.missings = TRUE,
                      debug = FALSE, override = FALSE, convert.dates = TRUE,
                      add.rownames = FALSE) {
   read_por(file, convert_factors = convert.factors,

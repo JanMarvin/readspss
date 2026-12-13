@@ -518,22 +518,37 @@ inline T Riconv(T &mystring, std::string &encStr) {
 
 }
 
+// converts mystring (a std::string or a Rcpp::CharacterVector) from the
+// session's encoding to encStr. A character that has no representation in
+// encStr is replaced by the hex codes of its bytes in the source encoding,
+// instead of silently dropping it or turning the whole string into NA.
+// lossy is set to true if any such replacement happened; it is not reset,
+// so the same flag can be reused across several calls to get one summary.
 template <typename T>
-inline T Riconv2(T &mystring, std::string &encStr) {
+inline T Riconv2(T const &mystring, std::string const &encStr, bool &lossy) {
 
-  std::string empty = "";
+  if (encStr.empty())
+    return mystring;
 
-  if (encStr.compare(empty) != 0) {
+  Rcpp::Environment base("package:base");
+  Rcpp::Function iconv(base.get("iconv"));
 
-    Rcpp::Environment base("package:base");
-    Rcpp::Function iconv(base.get("iconv"));
+  // a genuinely missing string stays NA after conversion regardless of sub;
+  // that is not a lossy replacement and must not be counted as one.
+  Rcpp::CharacterVector const orig = Rcpp::wrap(mystring);
 
-    mystring = Rcpp::as<T>(
-      iconv(mystring, Rcpp::Named("from", ""), Rcpp::Named("to",encStr))
-    );
-  }
+  Rcpp::CharacterVector const exact = iconv(mystring, Rcpp::Named("from", ""),
+                                            Rcpp::Named("to", encStr),
+                                            Rcpp::Named("sub", Rcpp::CharacterVector::create(NA_STRING)));
 
-  return(mystring);
+  for (R_xlen_t i = 0; !lossy && i < exact.size(); ++i)
+    lossy = !Rcpp::CharacterVector::is_na(orig[i]) &&
+      Rcpp::CharacterVector::is_na(exact[i]);
+
+  return Rcpp::as<T>(
+    iconv(mystring, Rcpp::Named("from", ""), Rcpp::Named("to", encStr),
+          Rcpp::Named("sub", "byte"))
+  );
 
 }
 

@@ -46,7 +46,8 @@ hexcode.}
 
 \item{to_encoding}{\emph{character} encoding used for the por file. SPSS itself
 claims to have problems with unicode and por files, so "CP1252" is the
-default.}
+default. A character without a representation in \code{to_encoding} is replaced
+by the hex codes of its original bytes and a warning is given.}
 
 \item{convert_dates}{\emph{logical} should dates be converted to SPSS format}
 

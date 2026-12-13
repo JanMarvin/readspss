@@ -18,7 +18,8 @@
 #'  hexcode.
 #' @param to_encoding _character_ encoding used for the por file. SPSS itself
 #'  claims to have problems with unicode and por files, so "CP1252" is the
-#'  default.
+#'  default. A character without a representation in `to_encoding` is replaced
+#'  by the hex codes of its original bytes and a warning is given.
 #' @param convert_dates _logical_ should dates be converted to SPSS format
 #' @param tz _character_ The name of the timezone convert_dates will use.
 #' @details Strings longer than 255 chars are not provided.
@@ -102,7 +103,10 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
   }
 
   vtyp <- as.integer(sapply(dat, is.character))
+  # widths are those of the strings as written in to_encoding
   vtyp[vtyp != 0] <- as.integer(sapply(dat[vtyp != 0], function(x) {
+    if (nzchar(to_encoding))
+      x <- iconv(x, from = "", to = to_encoding, sub = "byte")
     max(1L, nchar(x, type = "bytes"), na.rm = TRUE)
   }))
 
