@@ -31,10 +31,13 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
                       convert_factors = TRUE, to_encoding = "CP1252",
                       convert_dates = TRUE, tz = "GMT") {
 
-  filepath <- path.expand(filepath)
-
   if (missing(filepath))
     stop("need a path")
+
+  filepath <- path.expand(filepath)
+
+  if (!is.data.frame(dat))
+    stop("dat must be a data.frame")
 
   attrlab <- attr(dat, "label")
 
@@ -50,9 +53,6 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
 
   if (!identical(label, "") && (length(label) != ncol(dat)))
     stop("label and ncols differ. each col needs a label")
-
-  if (any(nchar(label)) > 255)
-    stop("longlabels not yet implemented")
 
   if (add_rownames) {
     dat <- data.frame(rownames = rownames(dat),

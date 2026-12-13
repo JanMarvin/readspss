@@ -525,6 +525,51 @@ test_that("the dictionary of very long strings is laid out as SPSS expects", {
   }
 })
 
+test_that("write_sav() reports files that cannot be created", {
+  dd <- data.frame(a = 1)
+  expect_error(write_sav(dd, file.path(tempdir(), "no_such_dir", "x.sav")),
+               "Could not open")
+})
+
+test_that("value labels longer than 120 bytes are trimmed", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(f = factor(c(strrep("x", 130), "b")))
+  expect_warning(write_sav(dd, tmp), "Trimmed to 120 bytes")
+  expect_equal(max(nchar(levels(read_sav(tmp)$f), type = "bytes")), 120L)
+
+  # a character is not cut in the middle. The warning is given once
+  dd <- data.frame(f = factor(c(strrep("\u00e4", 100), strrep("\u00f6", 100))))
+  expect_warning(write_sav(dd, tmp), "Trimmed to 120 bytes")
+  lev <- levels(read_sav(tmp)$f)
+  expect_true(all(validUTF8(lev)))
+  expect_equal(nchar(lev, type = "bytes"), c(120L, 120L))
+})
+
+test_that("missing values of long strings are written with rownames", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(a = 1:2, s = c(strrep("a", 300), strrep("b", 300)),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp, missings = list(s = "b"))
+  dd <- read_sav(tmp)
+  expect_equal(names(attr(dd, "lmissing")), "s")
+
+  write_sav(dd, tmp, add_rownames = TRUE)
+  expect_equal(attr(read_sav(tmp), "lmissing"), attr(dd, "lmissing"))
+})
+
+test_that("time differences are written as numbers", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(d = as.difftime(c(1, 2.5), units = "days"))
+  write_sav(dd, tmp)
+  expect_equal(read_sav(tmp)$d, c(1, 2.5))
+})
+
 test_that("strings with more than 36 segments get names", {
   tmp <- tempfile(fileext = ".sav")
   on.exit(unlink(tmp))
@@ -564,7 +609,7 @@ test_that("variable labels above 255 bytes are truncated", {
 })
 
 test_that("snake_case and dotted writers agree", {
-  dd <- data.frame(a = 1:3, b = c("x", "ä", "z"))
+  dd <- data.frame(a = 1:3, b = c("x", "\u00e4", "z"))
   t1 <- tempfile(fileext = ".sav")
   t2 <- tempfile(fileext = ".sav")
   p1 <- tempfile(fileext = ".por")
@@ -657,8 +702,8 @@ test_that("user defined missing values are written", {
 test_that("very long strings with multi byte characters are joined", {
 
   s <- c(
-    strrep("äö", 400),
-    strrep("aä", 301),
+    strrep("\u00e4\u00f6", 400),
+    strrep("a\u00e4", 301),
     "x"
   )
   d <- data.frame(s = s, stringsAsFactors = FALSE)
@@ -670,4 +715,45 @@ test_that("very long strings with multi byte characters are joined", {
     expect_equal(got$s, s)
     expect_equal(Encoding(got$s[1]), "UTF-8")
   }
+})
+
+test_that("writers stop on invalid input", {
+
+  d <- data.frame(a = 1:2, b = c("x", "y"), stringsAsFactors = FALSE)
+  tmp <- tempfile(fileext = ".sav")
+  por <- tempfile(fileext = ".por")
+
+  expect_error(write_sav(d), "need a path")
+  expect_error(write_sav(list(1), tmp), "must be a data.frame")
+  expect_error(write_sav(d, tmp, label = c("a", "b", "c")), "ncols differ")
+
+  long <- d
+  names(long)[1] <- strrep("a", 65)
+  expect_error(write_sav(long, tmp), "longer than 64 bytes")
+
+  lst <- d
+  lst$l <- I(list(1, 2))
+  expect_error(write_sav(lst, tmp), "unsupported class")
+
+  expect_error(write_sav(d, tmp, missings = 1), "named list")
+  expect_error(write_sav(d, tmp, missings = list(a = "x")), "numeric values")
+  expect_error(write_sav(d, tmp, missings = list(b = 1)), "character values")
+  expect_error(write_sav(d, tmp, missings = list(b = strrep("z", 9))),
+               "limited to 8 bytes")
+
+  expect_error(write_sav(d, tmp, disppar = matrix(1, 2, 2)), "three columns")
+  expect_error(write_sav(d, tmp, disppar = matrix(1, 3, 3)), "one row per")
+
+  expect_error(write_por(d), "need a path")
+  expect_error(write_por(list(1), por), "must be a data.frame")
+  expect_error(write_por(d, por, label = c("a", "b", "c")), "ncols differ")
+  expect_error(write_por(data.frame(s = strrep("a", 300)), por),
+               "not yet implemented")
+})
+
+test_that("long labels are written to por files", {
+  por <- tempfile(fileext = ".por")
+  lab <- strrep("x", 300)
+  write_por(data.frame(a = 1:2), por, label = lab)
+  expect_equal(attr(read_por(por), "label"), lab)
 })

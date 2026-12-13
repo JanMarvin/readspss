@@ -182,6 +182,84 @@ test_that("leading spaces of labels are kept", {
   expect_equal(attr(res, "var.label"), "  a label")
 })
 
+test_that("damaged files give errors", {
+  dd <- data.frame(a = 1:100, b = seq(0.5, 50, length.out = 100))
+
+  zsav <- tempfile(fileext = ".zsav")
+  sav <- tempfile(fileext = ".sav")
+  on.exit(unlink(c(zsav, sav)))
+
+  write_sav(dd, zsav, compress = TRUE, is_zsav = TRUE)
+  write_sav(dd, sav, compress = FALSE)
+
+  cutfile <- function(fl, n) {
+    raw <- readBin(fl, "raw", file.size(fl))
+    out <- tempfile(fileext = paste0(".", tools::file_ext(fl)))
+    writeBin(raw[seq_len(if (n < 0) length(raw) + n else n)], out)
+    out
+  }
+
+  for (n in c(100, -10, -200)) {
+    tmp <- cutfile(zsav, n)
+    expect_error(read_sav(tmp))
+    unlink(tmp)
+  }
+
+  for (n in c(200, -30)) {
+    tmp <- cutfile(sav, n)
+    expect_error(suppressWarnings(read_sav(tmp)))
+    unlink(tmp)
+  }
+})
+
+test_that("four byte UTF-8 characters are kept", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(x = c("a\U0001F600b", "\U0001F4A9"),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp)
+  expect_equal(read_sav(tmp)$x, dd$x)
+})
+
+test_that("multibyte characters split between the parts of a very long string", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  # one ASCII letter and 299 pairs of "ab", that become 299 two byte characters
+  # of code page 932. The 252nd byte is the first byte of a pair
+  dd <- data.frame(s = paste0("x", strrep("ab", 299)), stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  raw <- readBin(tmp, "raw", file.size(tmp))
+
+  pat <- charToRaw(paste0("x", strrep("ab", 20)))
+  start <- which(raw == pat[1])
+  start <- start[vapply(start, function(i) all(raw[i + seq_along(pat) - 1L] == pat), NA)]
+  expect_length(start, 1L)
+
+  data <- start + seq_len(3L * 256L) - 1L
+  raw[data[raw[data] == charToRaw("a")]] <- as.raw(0x82)
+  raw[data[raw[data] == charToRaw("b")]] <- as.raw(0xA0)
+
+  pat <- as.raw(c(7, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:15] == pat), NA)]
+  raw[pos + 16L + 7L * 4L + 0:3] <- writeBin(932L, raw(), endian = "little")
+
+  # the record of subtype 20 names the encoding as well
+  pat <- as.raw(c(7, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:15] == pat), NA)]
+  expect_length(pos, 1L)
+  raw[pos + 16L + 0:4] <- charToRaw("CP932")
+
+  writeBin(raw, tmp)
+
+  res <- read_sav(tmp)
+  expect_equal(res$s, paste0("x", strrep("\u3042", 299)))
+})
+
 # pspp testfiles ###############################################################
 
 # v13
@@ -451,8 +529,8 @@ test_that("text is returned as UTF-8", {
   tmp <- tempfile(fileext = ".sav")
   on.exit(unlink(tmp))
 
-  dd <- data.frame(a = c("äöü", "x", "€"), n = 1:3)
-  attr(dd, "var.label") <- c("ä label", "n")
+  dd <- data.frame(a = c("\u00e4\u00f6\u00fc", "x", "\u20ac"), n = 1:3)
+  attr(dd, "var.label") <- c("\u00e4 label", "n")
   write_sav(dd, tmp)
 
   res <- read_sav(tmp)
