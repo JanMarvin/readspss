@@ -842,12 +842,6 @@ test_that("por files hex escape characters not covered by to_encoding", {
   por <- tempfile(fileext = ".por")
   on.exit(unlink(por))
 
-  # a byte that to_encoding cannot represent is written as "<xx>", so a four
-  # byte character widens the field by sixteen. This only holds in a UTF-8
-  # session; a non UTF-8 session reads the bytes as its own characters, which
-  # to_encoding may represent without escaping.
-  skip_if_not(isTRUE(l10n_info()[["UTF-8"]]), "needs a UTF-8 session")
-
   dd <- data.frame(s = c(paste0("a", intToUtf8(0x1F600), "b"), "plain"),
                    stringsAsFactors = FALSE)
   expect_warning(write_por(dd, por),
@@ -950,4 +944,332 @@ test_that("non-ASCII passwords are rejected", {
   expect_error(write_sav(d, f, pass = "p\u00e4sswort"), "ASCII")
   expect_error(write_sav(d, f, pass = "pass\tword"), "ASCII")
   expect_silent(write_sav(d, f, pass = "Secr3t!Pw"))
+})
+
+test_that("por files round trip missing values", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(a = c(1, 99, 3), b = c(0.5, 2.5, -1.5),
+                   s = c("x", "none", "y"), stringsAsFactors = FALSE)
+  attr(dd, "missings") <- list(A = 99, B = 2.5, S = "none")
+  write_por(dd, por)
+
+  got <- read_por(por, use_missings = FALSE)
+  expect_equal(got$A, dd$a)
+  expect_equal(unname(unlist(attr(got, "missings"))), c("99", "2.5", "none"))
+  expect_equal(unlist(lapply(attr(got, "missings"), names)), c("A", "B", "S"))
+
+  got <- read_por(por)
+  expect_equal(got$A, c(1, NA, 3))
+  expect_equal(got$B, c(0.5, NA, -1.5))
+  expect_equal(got$S, c("x", NA, "y"))
+})
+
+test_that("por files write logical and time columns", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(l = c(TRUE, NA, FALSE))
+  dd$d <- as.difftime(c(1, 2, 3), units = "mins")
+  dd$h <- structure(c(60, 120, NA), units = "secs",
+                    class = c("hms", "difftime"))
+  write_por(dd, por)
+
+  got <- read_por(por)
+  expect_equal(got$L, c(1, NA, 0))
+  expect_equal(as.numeric(got$D, units = "secs"), c(60, 120, 180))
+  expect_equal(got$H, c("00:01:00", "00:02:00", NA))
+})
+
+test_that("por files reject unsupported input", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(x = 1:2)
+  dd$z <- list(1, 2)
+  expect_error(write_por(dd, por), "column Z has an unsupported class")
+  expect_error(write_por(1:3, por), "dat must be a data.frame")
+  expect_error(write_por(data.frame(x = 1)), "need a path")
+})
+
+test_that("por files write unusual variable names", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(1:2, 3:4, 5:6, 7:8, check.names = FALSE)
+  names(dd) <- c("1abc", "", "longvariablename1", "longvariablename2")
+  write_por(dd, por)
+
+  expect_equal(names(read_por(por)),
+               c("VAR1ABC", "VAR", "LONGVARI", "LONGVAR1"))
+})
+
+test_that("por files write variable labels", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(a = 1:2, b = c("u", "v"), stringsAsFactors = FALSE)
+
+  # labels from the attribute
+  attr(dd, "label") <- c("first", "second")
+  write_por(dd, por)
+  expect_equal(attr(read_por(por), "label"), c("first", "second"))
+
+  expect_error(write_por(dd, por, label = "one"),
+               "label and ncols differ")
+
+  # an empty attribute means no labels
+  attr(dd, "label") <- character(0)
+  write_por(dd, por)
+  expect_equal(attr(read_por(por), "label"), c("", ""))
+})
+
+test_that("por files can be written without a conversion", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(s = c("abc", "de"), stringsAsFactors = FALSE)
+  write_por(dd, por, to_encoding = "")
+  expect_equal(read_por(por)$S, dd$s)
+})
+
+test_that("por files store integers exactly and pad strings to the width", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(i = c(99, 30, 31, 900, 2^40 + 1, -99),
+                   s = c("x", "none", "ab", "", "abc", "d"),
+                   stringsAsFactors = FALSE)
+  write_por(dd, por)
+
+  # base 30 digits without a fraction or an exponent, 99 is 39 and 900 is 100,
+  # the strings are padded to four bytes
+  raw <- readBin(por, "raw", file.size(por))
+  txt <- rawToChar(raw[!raw %in% as.raw(c(10, 13))])
+  expect_true(grepl(paste0("39/4/x   10/4/none11/4/ab  100/4/    ",
+                           "1K87BMQCH/4/abc -39/4/d   Z"),
+                    txt, fixed = TRUE, useBytes = TRUE))
+
+  got <- read_por(por)
+  expect_identical(got$I, dd$i)
+  expect_identical(got$S, dd$s)
+})
+
+# writes a copy of a por file with records added behind the product record and
+# in front of the data record, the file is wrapped to lines of 80 characters
+# again. The first value of the first variable must be 7.
+por_with_records <- function(por, before_data = "", after_product = "",
+                             from = "", to = "") {
+  x <- gsub("[\r\n]", "", rawToChar(readBin(por, "raw", file.size(por))))
+  prod <- "115/readspss reads and writes por files"
+  x <- sub(prod, paste0(prod, after_product), x, fixed = TRUE)
+  x <- sub("/F7/", paste0("/", before_data, "F7/"), x, fixed = TRUE)
+  if (nzchar(from))
+    x <- sub(from, to, x, fixed = TRUE)
+  x <- sub("Z+$", "", x)
+  x <- paste0(x, strrep("Z", 80 - nchar(x) %% 80))
+  starts <- seq(1, nchar(x), by = 80)
+  out <- tempfile(fileext = ".por")
+  writeLines(substring(x, starts, starts + 79), out, sep = "\r\n")
+  out
+}
+
+test_that("por files read records the writer does not create", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(a = c(7, 2, 3, 10, 25, 6), b = c(1, 2, 9, 10, 25, 12.5))
+  write_por(dd, por)
+  # range of missing values, bounds are numbers and not text
+  f <- por_with_records(por, "B5/K/")
+  expect_equal(attr(read_por(f, use_missings = FALSE), "varrange")$B, c(5, 20))
+  expect_equal(read_por(f)$B, c(1, 2, NA, NA, 25, NA))
+  expect_equal(read_por(f)$A, dd$a)
+
+  # up to and from a value
+  expect_equal(read_por(por_with_records(por, "95/"))$B, c(NA, NA, 9, 10, 25, 12.5))
+  expect_equal(read_por(por_with_records(por, "A5/"))$B, c(1, 2, NA, NA, NA, NA))
+
+  # author, extra, weight and documentation records
+  f <- por_with_records(por, "61/AE2/5/hello5/world", "26/author35/extra")
+  got <- read_por(f)
+  expect_equal(unlist(attr(got, "file_info")),
+               c("readspss reads and writes por files", "author", "extra"))
+  expect_equal(unlist(attr(got, "weightvars")), "A")
+  expect_equal(unlist(attr(got, "doc")), c("hello", "world"))
+
+  # format types of some files are shifted by 82
+  f <- por_with_records(por, from = "70/1/A5/8/2/5/8/2/", to = "70/1/A2R/8/2/2R/8/2/")
+  expect_equal(unname(attr(read_por(f), "fmt")[1, 1]), 5)
+})
+
+test_that("por files with damaged records are rejected", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(a = c(7, 2, 3), b = c("x", "yy", "zzz"),
+                   stringsAsFactors = FALSE)
+  write_por(dd, por)
+  len <- "Invalid string length"
+  expect_error(read_por(por_with_records(por, after_product = "2-1/")), len)
+  expect_error(read_por(por_with_records(por, after_product = "3-1/")), len)
+  expect_error(read_por(por_with_records(por, "6-1/")), len)
+  expect_error(read_por(por_with_records(por, "C-1/")), len)
+  expect_error(read_por(por_with_records(por, "E-1/")), "Invalid number of document lines")
+  expect_error(read_por(por_with_records(por, "E1/-1/")), len)
+  expect_error(read_por(por_with_records(por, "Q")), "Unknown record type Q")
+  expect_error(read_por(por_with_records(por, from = "A8/", to = "A-1/")), len)
+  expect_error(read_por(por_with_records(por, from = "70/1/A", to = "70/-1/A")), len)
+  expect_error(read_por(por_with_records(por, "8-1/")), len)
+
+  expect_error(read_por(por_with_records(por, "D-1/")), "Invalid number of label sets")
+  expect_error(read_por(por_with_records(por, "D1/-1/")), len)
+  expect_error(read_por(por_with_records(por, "D1/1/A-1/")), "Invalid number of labels")
+  expect_error(read_por(por_with_records(por, "D0/0/")), "Value labels without a variable")
+  expect_error(read_por(por_with_records(por, "D1/1/Q0/")), "Value labels for an unknown")
+  expect_error(read_por(por_with_records(por, from = "42/", to = "49/")),
+               "number of variables in the data record is invalid")
+
+  # not a por file
+  txtfile <- tempfile(fileext = ".por")
+  on.exit(unlink(txtfile), add = TRUE)
+  writeLines(strrep("hello world ", 40), txtfile)
+  expect_error(read_por(txtfile), "not an SPSS por file")
+})
+
+test_that("por files whose lines lost their trailing blanks are read", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(a = 1:40, s = c(rep("x", 39), "abcdefghijkl"),
+                   stringsAsFactors = FALSE)
+  write_por(dd, por)
+
+  # some hosts strip trailing blanks of the lines, the strings are padded
+  lines <- readLines(por, warn = FALSE)
+  stripped <- sub(" +$", "", lines)
+  expect_true(any(stripped != lines))
+
+  writeLines(stripped, por)
+  expect_equal(read_por(por)$S, dd$s)
+})
+
+test_that("por files are read with their options", {
+  por <- tempfile(fileext = ".por")
+  txt <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(por, txt)))
+
+  dd <- data.frame(a = c(7, 2, 3, 10, 25, 6), b = c(1, 2, 9, 10, 25, 12.5))
+  write_por(dd, por)
+
+  # the file ending is checked
+  file.copy(por, txt)
+  expect_warning(got <- read_por(txt), "File ending is not por")
+  expect_null(got)
+  expect_equal(read_por(txt, override = TRUE)$A, dd$a)
+  expect_message(read_por(file.path(tempdir(), "missing.por")),
+                 "File not found")
+
+  # no conversion of the strings
+  expect_equal(read_por(por, encoding = FALSE)$A, dd$a)
+
+  # no cases
+  write_por(dd[0, ], por)
+  expect_message(got <- read_por(por), "file contains no data")
+  expect_equal(nrow(got), 0L)
+
+  # a label set that misses some values
+  write_por(dd, por)
+  f <- por_with_records(por, "D1/1/B1/1/1/u")
+  expect_warning(read_por(f, generate_factors = FALSE),
+                 "Missing factor labels")
+  got <- read_por(f)
+  expect_s3_class(got$B, "factor")
+  expect_equal(as.character(got$B), c("u", "2", "9", "10", "25", "12.5"))
+})
+
+test_that("sav files with damaged or unusual records are read", {
+  sav <- tempfile(fileext = ".sav")
+  on.exit(unlink(sav))
+
+  dd <- data.frame(a = c(1, 2, 3, 4), s = c("x", "yy", "zzz", "w"),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, sav, compress = FALSE)
+  raw <- readBin(sav, "raw", file.size(sav))
+
+  # offset of the first record of subtype 3, behind the variable records
+  out <- capture.output(read_sav(sav, debug = TRUE))
+  at <- as.integer(sub(".*record 7 at ([0-9]+): subtype 3 .*", "\\1",
+                       grep("subtype 3 ", out, value = TRUE)))
+
+  i32 <- function(x) writeBin(as.integer(x), raw(), endian = "little")
+  insert <- function(bytes) c(raw[seq_len(at)], bytes, raw[-seq_len(at)])
+  patch <- function(offset, bytes) {
+    raw[offset + seq_along(bytes)] <- bytes
+    raw
+  }
+  write_raw <- function(bytes) {
+    file <- tempfile(fileext = ".sav")
+    writeBin(bytes, file)
+    file
+  }
+
+  # documentation record
+  docs <- charToRaw(paste0(sprintf("%-80s", c("first line", "second line")),
+                           collapse = ""))
+  got <- read_sav(write_raw(insert(c(i32(c(6, 2)), docs))))
+  expect_equal(unname(unlist(attr(got, "doc"))), c("first line", "second line"))
+  expect_equal(got$a, dd$a)
+
+  # records that are known, but not used
+  for (subtype in c(5, 6, 10, 24)) {
+    got <- read_sav(write_raw(insert(c(i32(c(7, subtype, 1, 4)),
+                                       charToRaw("ABCD")))))
+    expect_equal(got$s, dd$s)
+  }
+
+  # records that are not known or that have another length than expected
+  expect_warning(read_sav(write_raw(insert(c(i32(c(7, 99, 1, 3)),
+                                             charToRaw("ABC"))))),
+                 "Unknown record of subtype 99")
+  expect_warning(read_sav(write_raw(insert(c(i32(c(7, 16, 8, 1)), raw(8))))),
+                 "unexpected length")
+  expect_warning(read_sav(write_raw(insert(c(i32(c(7, 3, 4, 10)), raw(40))))),
+                 "unexpected length")
+
+  expect_error(read_sav(write_raw(insert(i32(c(7, 99, -1, 3))))),
+               "Invalid size -1")
+  expect_error(read_sav(write_raw(insert(i32(c(6, 100000))))),
+               "Invalid number of document lines")
+  expect_error(read_sav(write_raw(insert(i32(5)))),
+               "Unknown record type 5")
+
+  # header and variable records, the record type 2 starts at 176
+  expect_warning(read_sav(write_raw(patch(72, i32(7)))),
+                 "Unknown compression flag 7")
+  expect_error(read_sav(write_raw(patch(180, i32(300)))),
+               "Invalid variable type 300")
+  expect_error(read_sav(write_raw(patch(188, i32(9)))),
+               "Invalid number of missing values 9")
+
+  # the data part is cut off
+  expect_error(read_sav(write_raw(raw[seq_len(length(raw) - 40)])),
+               "contains less data")
+
+  # no sav files
+  junk <- tempfile(fileext = ".sav")
+  on.exit(unlink(junk), add = TRUE)
+  writeLines(strrep("hello world ", 20), junk)
+  expect_error(read_sav(junk), "Is it no SPSS sav file")
+
+  writeBin(c(charToRaw("ENCRYPTEDSAV"), rep(as.raw(32), 100)), junk)
+  expect_error(read_sav(junk), "is encrypted")
+
+  # the compression bias is taken from the file
+  write_sav(dd, sav)
+  raw <- readBin(sav, "raw", file.size(sav))
+  expect_warning(read_sav(write_raw(patch(84, writeBin(101, raw(),
+                                                       endian = "little")))),
+                 "Found bias = 101")
 })
