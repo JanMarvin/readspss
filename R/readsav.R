@@ -20,8 +20,10 @@
 #' this option can be used to define the initial encoding by hand.
 #'@param use_missings _logical_ should missing values be converted.
 #' Defaults to TRUE.
-#' @param debug _logical_ provides additional debug information. Most
-#' likely not useful to any user.
+#' @param debug _logical_ if `TRUE` what is found in the file is printed: the
+#' header, every record with its offset and the data part. This helps to find
+#' out why a file cannot be read. It is printed as it is read, the last lines
+#' show where reading stopped.
 #'@param override _logical_. The filename provided in `file` is
 #' checked for the ending sav or zsav. If the file ending is different,
 #' nothing is read. This option can be used to override this behavior.

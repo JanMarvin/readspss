@@ -79,26 +79,20 @@ std::vector<ZBlock> read_sav_zblocks (std::fstream& sav,
         c_size[i] > filesize - c_ofs[i])
       Rcpp::stop("Invalid zlib block %d.", static_cast<int>(i));
 
-    // #nocov start
-    if(debug) {
-      Rcpp::Rcout << "uofs " << u_ofs[i] << std::endl;
-      Rcpp::Rcout << "cofs " << c_ofs[i] << std::endl;
-      Rcpp::Rcout << "usize " << u_size[i] << std::endl;
-      Rcpp::Rcout << "csize " << c_size[i] << std::endl;
-    }
-    // #nocov end
   }
 
   // #nocov start
-  if(debug) {
-    Rcpp::Rcout << "zhead_ofs " << zhead_ofs <<
-      "\nztail_ofs " << ztail_ofs <<
-        "\nztail_len " << ztail_len <<
-          "\nbias " << bias <<
-            "\nzero " << zero <<
-              "\nblock_size " << block_size <<
-                "\nn_blocks " << n_blocks <<
-                  std::endl;
+  if (debug) {
+    int64_t total_u = 0, total_c = 0;
+    for (size_t i = 0; i < nb; ++i) {
+      total_u += u_size[i];
+      total_c += c_size[i];
+    }
+    Rcpp::Rcout << tfm::format("zlib header at %d, trailer at %d (%d bytes): "
+                               "%d blocks of up to %d bytes, bias %d, zero %d, "
+                               "%d bytes stored as %d bytes\n",
+                               zhead_ofs, ztail_ofs, ztail_len, n_blocks,
+                               block_size, bias, zero, total_u, total_c);
   }
   // #nocov end
 

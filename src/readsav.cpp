@@ -230,28 +230,13 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     // trim additional whitespaces
     trim(datalabel);
 
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "Datalabel:" << datalabel << std::endl;
-    // #nocov end
-
     // file format? should be 2 or 3
     arch = readbin(arch, sav, swapit);
 
     if (arch < 2 || arch > 3)
       swapit = true;
 
-    // #nocov start
-    if (debug)
-      Rprintf("swapit: %d\n", swapit);
-    // #nocov end
-
     k = readbin(k, sav, swapit);
-
-    // #nocov start
-    if (debug)
-      Rprintf("K: %d \n", k);
-    // #nocov end
 
     // nothing?
     // Number of base 30 digits
@@ -266,16 +251,20 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     n = readbin((int32_t)n, sav, swapit);
 
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "N: " << n << std::endl;
-    // #nocov end
-
     int32_t bias = 0; double biasd = 0; // 100: compression bias
     biasd = readbin(biasd, sav, swapit);
     if (!(biasd > -1e9 && biasd < 1e9))
       Rcpp::stop("Invalid compression bias in file header.");
     bias = static_cast<int32_t>(biasd);
+
+    // #nocov start
+    if (debug)
+      Rcpp::Rcout << tfm::format(
+        "header at 0: %s, \"%s\", byte order swapped: %s, %d variable slots, %d cases, "
+        "compression %d, bias %d, case weight variable %d\n",
+        spss, datalabel, swapit ? "yes" : "no", k, n, cflag, bias,
+        cwvariables);
+    // #nocov end
 
     if (cflag < 0 || cflag > 2)
       Rcpp::warning("Unknown compression flag %d.", cflag);
@@ -327,14 +316,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     rtype = readbin(rtype, sav, swapit);
 
 
-    // #nocov start
-    if (debug)
-      Rprintf("rtype: %d\n", rtype);
-    // #nocov end
-
     while(rtype < 999)
     {
       Rcpp::checkUserInterrupt();
+
+      // the record type is already read
+      int64_t const recpos = static_cast<int64_t>(sav.tellg()) - 4;
 
       // 3 reading variable labels
       // first int: 3
@@ -348,11 +335,6 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
       bool noNum = 0;
 
       int32_t len = 0, nolabels = 0, lab_id = 0;
-
-      // #nocov start
-      if (debug)
-        Rprintf("rtype %d ", rtype);
-      // #nocov end
 
       if (rtype == 2) {
 
@@ -464,9 +446,18 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         // #nocov start
         if (debug) {
-          Rcpp::Rcout << nvarname << " ";
-          Rprintf("nmistype %d ", nmisstype);
-          Rprintf("vflag %d\n", vlflag);
+          if (vtype == -1)
+            Rcpp::Rcout << tfm::format("record 2 at %d: string continuation\n",
+                                       recpos);
+          else
+          Rcpp::Rcout << tfm::format(
+            "record 2 at %d: variable %s, %s, label %s, %d missing values%s, "
+            "print format type %d width %d decimals %d, write format type %d "
+            "width %d decimals %d\n",
+            recpos, nvarname,
+            vtype == 0 ? "numeric" : tfm::format("string of %d bytes", vtype),
+            vlflag == 1 ? "yes" : "no", nmisstype, nmiss < 0 ? " (range)" : "",
+            unk43, unk42, unk41, unk53, unk52, unk51);
         }
         // #nocov end
 
@@ -518,15 +509,16 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
         nolab = readbin(nolab, sav, swapit);
 
-        // #nocov start
-        if (debug)
-          Rprintf("nolab %d", nolab);
-        // #nocov end
-
         // each label is at least 9 bytes: value and length
         if (nolab < 0 ||
             nolab > (filesize - static_cast<int64_t>(sav.tellg())) / 9)
           Rcpp::stop("Invalid number of value labels %d.", nolab);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 3 at %d: %d value labels\n",
+                                     recpos, nolab);
+        // #nocov end
 
         Rcpp::CharacterVector label(nolab), codeV(nolab);
         Rcpp::NumericVector code(nolab);
@@ -610,6 +602,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
             nolabels > (filesize - static_cast<int64_t>(sav.tellg())) / 4)
           Rcpp::stop("Invalid number of labels %d.", nolabels);
 
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 4 at %d: the value labels apply to "
+                                     "%d variables\n", recpos, nolabels);
+        // #nocov end
+
         Rcpp::NumericVector haslab(nolabels);
 
 
@@ -632,6 +630,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         if (nlines < 0 ||
             nlines > (filesize - static_cast<int64_t>(sav.tellg())) / 80)
           Rcpp::stop("Invalid number of document lines %d.", nlines);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 6 at %d: %d document lines\n",
+                                     recpos, nlines);
+        // #nocov end
 
 
         Rcpp::CharacterVector Document(nlines);
@@ -663,9 +667,32 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         count  = readbin(count, sav, swapit);
 
         // #nocov start
-        if (debug)
-          Rprintf("rtype %d; subtyp %d; size %d; count %d\n",
-                  rtype, subtyp, size, count);
+        if (debug) {
+          std::string subtyp_name;
+          switch (subtyp) {
+          case 3: subtyp_name = "machine integer info"; break;
+          case 4: subtyp_name = "machine floating point info"; break;
+          case 6: subtyp_name = "date info"; break;
+          case 7: subtyp_name = "multiple response sets"; break;
+          case 10: subtyp_name = "extra product info"; break;
+          case 11: subtyp_name = "variable display parameters"; break;
+          case 12: subtyp_name = "UUID"; break;
+          case 13: subtyp_name = "long variable names"; break;
+          case 14: subtyp_name = "very long strings"; break;
+          case 16: subtyp_name = "number of cases"; break;
+          case 17: subtyp_name = "data file attributes"; break;
+          case 18: subtyp_name = "variable attributes"; break;
+          case 19: subtyp_name = "extended multiple response sets"; break;
+          case 20: subtyp_name = "character encoding"; break;
+          case 21: subtyp_name = "long string value labels"; break;
+          case 22: subtyp_name = "long string missing values"; break;
+          case 24: subtyp_name = "data view table format"; break;
+          default: subtyp_name = "unknown"; break;
+          }
+          Rcpp::Rcout << tfm::format("record 7 at %d: subtype %d (%s), %d "
+                                     "elements of %d bytes\n",
+                                     recpos, subtyp, subtyp_name, count, size);
+        }
         // #nocov end
 
         if (size < 0 || count < 0 ||
@@ -705,12 +732,9 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
           lowest = readbin(lowest, sav, swapit);    // lowest
 
           // #nocov start
-          if (debug) {
-            Rcpp::Rcout << "\nsysmiss" << sysmiss
-                        << "\nhighest " << highest
-                        << "\nlowest " << lowest
-                        << "\n" << std::endl;
-          }
+          if (debug)
+            Rcpp::Rcout << tfm::format("  system missing %g, highest %g, "
+                                       "lowest %g\n", sysmiss, highest, lowest);
           // #nocov end
 
           // TODO: is this correct?
@@ -818,6 +842,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
         case 20:
         {
           encoding = readstringsize(data, sav, count);
+
+          // #nocov start
+          if (debug)
+            Rcpp::Rcout << tfm::format("  character encoding %s\n", encoding);
+          // #nocov end
 
           break;
         }
@@ -931,7 +960,8 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
             // #nocov start
             if (debug)
-              Rprintf("mv %d; len %d\n", mv, len);
+              Rcpp::Rcout << tfm::format("  variable %s: %d long string "
+                                         "missing values\n", vn, mv);
             // #nocov end
 
             for (size_t mm = 0; mm < static_cast<size_t>(mv); ++mm) {
@@ -995,7 +1025,11 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     // #nocov start
     if (debug)
-      Rcpp::Rcout << "-- end of header" << std::endl;
+      Rcpp::Rcout << tfm::format("end of header at %d: %d variable records, "
+                                 "version %d.%d.%d, compression %d\n",
+                                 static_cast<int64_t>(sav.tellg()),
+                                 vartype.size(), major,
+                                 minor, rev, compr);
     // #nocov end
 
     // A string variable wider than 8 bytes is followed by one continuation
@@ -1172,16 +1206,12 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     Rcpp::NumericVector res = ceil(vtyp2 / 8);
 
     // #nocov start
-    if (debug) {
-      Rcpp::Rcout << vnam << std::endl;
-      Rcpp::Rcout << vtyp << std::endl;
-      Rcpp::Rcout << res << std::endl;
-    }
-    // #nocov end
-
-    // #nocov start
     if (debug)
-      Rprintf("-- Start: Data Part \n");
+      Rcpp::Rcout << tfm::format("data at %d: %d cases of %d columns, %s\n",
+                                 static_cast<int64_t>(sav.tellg()), n, kv,
+                                 is_zsav ? "zlib blocks" :
+                                   (cflag == 0 ? "uncompressed" :
+                                      "bytecode compressed"));
     // #nocov end
 
     if (kv == 0)
@@ -1404,7 +1434,7 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
 
     // #nocov start
     if (debug)
-      Rprintf("-- End: Data Part \n");
+      Rcpp::Rcout << tfm::format("end of data: %d cases read\n", nrows);
     // #nocov end
 
     // close file

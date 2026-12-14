@@ -64,8 +64,10 @@ this option can be used to define the initial encoding by hand.}
 \item{use_missings}{\emph{logical} should missing values be converted.
 Defaults to TRUE.}
 
-\item{debug}{\emph{logical} provides additional debug information. Most
-likely not useful to any user.}
+\item{debug}{\emph{logical} if \code{TRUE} what is found in the file is printed: the
+header, every record with its offset and the data part. This helps to find
+out why a file cannot be read. It is printed as it is read, the last lines
+show where reading stopped.}
 
 \item{override}{\emph{logical}. The filename provided in \code{file} is
 checked for the ending sav or zsav. If the file ending is different,
