@@ -842,6 +842,12 @@ test_that("por files hex escape characters not covered by to_encoding", {
   por <- tempfile(fileext = ".por")
   on.exit(unlink(por))
 
+  # a byte that to_encoding cannot represent is written as "<xx>", so a four
+  # byte character widens the field by sixteen. This only holds in a UTF-8
+  # session; a non UTF-8 session reads the bytes as its own characters, which
+  # to_encoding may represent without escaping.
+  skip_if_not(isTRUE(l10n_info()[["UTF-8"]]), "needs a UTF-8 session")
+
   dd <- data.frame(s = c(paste0("a", intToUtf8(0x1F600), "b"), "plain"),
                    stringsAsFactors = FALSE)
   expect_warning(write_por(dd, por),
