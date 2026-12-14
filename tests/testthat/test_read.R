@@ -572,6 +572,7 @@ for (nam in c("dt4", "dt5", "dt6"))
   exp[[nam]] <- as.difftime(exp[[nam]], units = "secs")
 
 test_that("times are converted", {
+  skip_if(isNamespaceLoaded("hms") || isNamespaceLoaded("hmslite"))
   expect_equal(convert_to_time(c(3723, 105276.58, -61, 0, NA)),
                c("01:02:03", "29:14:36", "-00:01:01", "00:00:00", NA))
 })

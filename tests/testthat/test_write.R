@@ -986,7 +986,12 @@ test_that("por files write logical and time columns", {
   got <- read_por(por)
   expect_equal(got$L, c(1, NA, 0))
   expect_equal(as.numeric(got$D, units = "secs"), c(60, 120, 180))
-  expect_equal(got$H, c("00:01:00", "00:02:00", NA))
+  if (isNamespaceLoaded("hms") || isNamespaceLoaded("hmslite")) {
+    expect_s3_class(got$H, "hms")
+    expect_equal(as.numeric(got$H), c(60, 120, NA))
+  } else {
+    expect_equal(got$H, c("00:01:00", "00:02:00", NA))
+  }
 })
 
 test_that("por files reject unsupported input", {

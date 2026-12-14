@@ -35,7 +35,7 @@ convert_to_datetime <- function(x) {
 #' @export
 convert_to_time <- function(x) {
   secs <- as.numeric(x)
-  if (isNamespaceLoaded("hms"))
+  if (isNamespaceLoaded("hms") || isNamespaceLoaded("hmslite"))
     return(structure(secs, units = "secs", class = c("hms", "difftime")))
 
   total <- floor(abs(secs))
