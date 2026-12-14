@@ -127,37 +127,17 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     std::string digits (static_cast<size_t>(10), '\0');
     digits = readstring(digits, por);
 
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "digits: " << digits << std::endl;
-    // #nocov end
-
     // Capitals
     std::string capitals (static_cast<size_t>(26), '\0');
     capitals = readstring(capitals, por);
-
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "capitals: " << capitals << std::endl;
-    // #nocov end
 
     // lowercase
     std::string lower (static_cast<size_t>(26), '\0');
     lower = readstring(lower, por);
 
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "lower: " << lower << std::endl;
-    // #nocov end
-
     // random
     std::string random (static_cast<size_t>(61), '\0');
     random = readstring(random, por);
-
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "random: " << random << std::endl;
-    // #nocov end
 
     // Reserved
     std::string reserved (static_cast<size_t>(69), '\0');
@@ -169,12 +149,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
     // #nocov start
     if (debug)
-      Rcpp::Rcout << "tag: " << tag << std::endl;
-    // #nocov end
-
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "Pos: " << por.tellg() << std::endl;
+      Rcpp::Rcout << tfm::format("header at 0: %s, tag %s, character set %s %s "
+                                 "%s %s\n", spss.substr(0, 20), tag, digits,
+                                 capitals, lower, random);
     // #nocov end
 
     // end of header -----------------------------------------------------------
@@ -211,7 +188,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
     // #nocov start
     if (debug)
-      Rcpp::Rcout << vers << " " << filedate << " " << filetime << std::endl;
+      Rcpp::Rcout << tfm::format("version record at %d: version %s, created %s "
+                                 "%s\n", static_cast<int64_t>(por.tellg()),
+                                 vers, filedate, filetime);
     // #nocov end
 
 
@@ -235,7 +214,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
     // #nocov start
     if (debug)
-      Rcpp::Rcout << prod << std::endl;
+      Rcpp::Rcout << tfm::format("record 1: product \"%s\"\n", prod);
     // #nocov end
 
     // optional
@@ -260,7 +239,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
       // #nocov start
       if (debug)
-        Rcpp::Rcout << author << std::endl;
+        Rcpp::Rcout << tfm::format("record 2: author \"%s\"\n", author);
       // #nocov end
 
       varrec = readstring(varrec, por);
@@ -283,7 +262,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
       // #nocov start
       if (debug)
-        Rcpp::Rcout << extra << std::endl;
+        Rcpp::Rcout << tfm::format("record 3: extra \"%s\"\n", extra);
       // #nocov end
 
       varrec = readstring(varrec, por);
@@ -306,7 +285,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         // #nocov start
         if (debug)
-          Rprintf("varsize: %d\n", vars);
+          Rcpp::Rcout << tfm::format("record 4: %d variables\n", vars);
         // #nocov end
 
         varrec = readstring(varrec, por);
@@ -316,14 +295,14 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // 5 : precision record
       if (varrec.compare("5") == 0) {
 
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- 5 ---" << std::endl;
-        // #nocov end
-
         std::string prec;
         prec = readtostring(por);
         prec = b30str(prec);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 5: precision %s\n", prec);
+        // #nocov end
 
         varrec = readstring(varrec, por);
 
@@ -331,11 +310,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
       // 6 : weighting record
       if (varrec.compare("6") == 0) {
-
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- 6 ---" << std::endl;
-        // #nocov end
 
         // single string
         std::string len;
@@ -348,6 +322,11 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         wvar = readstring(wvar, por);
         weightvars.push_back(wvar);
 
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 6: weight variable %s\n", wvar);
+        // #nocov end
+
         varrec = readstring(varrec, por);
 
       }
@@ -355,11 +334,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // 7 : variable records
       if (varrec.compare("7") == 0)
       {
-
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- 7 ---" << std::endl;
-        // #nocov end
 
         // 0 or 1-255
         std::string vartyp;
@@ -442,10 +416,14 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
 
         // #nocov start
-        if (debug) {
-          Rcpp::Rcout << varname << std::endl;
-          Rcpp::Rcout << varnamelen << std::endl;
-        }
+        if (debug)
+          Rcpp::Rcout << tfm::format(
+            "record 7: variable %s, %s, print format type %d width %d "
+            "decimals %d, write format type %d width %d decimals %d\n",
+            varname, vartypes.back() == 0 ? "numeric" :
+              tfm::format("string of %d bytes", vartypes.back()),
+            fmt_print_write(0), fmt_print_write(1), fmt_print_write(2),
+            fmt_print_write(3), fmt_print_write(4), fmt_print_write(5));
         // #nocov end
       }
 
@@ -453,10 +431,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // missing values
       if (varrec.compare("8") == 0) {
 
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- 8 ---" << std::endl;
-        // #nocov end
         int32_t vartyp = 0;
 
         std::string misslen;
@@ -483,9 +457,17 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
           miss_val = miss;
         } else {
-          // same name as char
-          miss_val = b30str(misslen);
+          // a base 30 float, 15 digits give the same text as R
+          char missbuf[32];
+          snprintf(missbuf, sizeof(missbuf), "%.15g", dnum(misslen));
+          miss_val = missbuf;
         }
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 8: missing value %s of variable "
+                                     "%s\n", miss_val, miss_nam);
+        // #nocov end
 
         // create named char and push back
         Rcpp::CharacterVector missCV = miss_val;
@@ -516,10 +498,16 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         varname = varnames[pos];
 
         Rcpp::NumericVector res(1);
-        res(0) = b30int(lowthrux);
+        res(0) = dnum(lowthrux);
 
         res.attr("names") = varname;
 
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 9: missing values up to %d of "
+                                     "variable %s\n", dnum(lowthrux), varname);
+        // #nocov end
 
         loThruX.push_back(res);
 
@@ -546,10 +534,16 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         varname = varnames[pos];
 
         Rcpp::NumericVector res(1);
-        res(0) = b30int(xthruhigh);
+        res(0) = dnum(xthruhigh);
 
         res.attr("names") = varname;
 
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record A: missing values from %d of "
+                                     "variable %s\n", dnum(xthruhigh), varname);
+        // #nocov end
 
         xThruHi.push_back(res);
 
@@ -561,10 +555,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // range of min and max val
       if (varrec.compare("B") == 0) {
 
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- B ---" << std::endl;
-        // #nocov end
         if (varnames.empty())
           Rcpp::stop("Missing range without a variable in portable file.");
 
@@ -580,13 +570,20 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         std::string minval;
         std::string maxval;
 
-        Rcpp::CharacterVector varrangCV(2);
+        Rcpp::NumericVector varrangCV(2);
 
         minval = readtostring(por); // min value
         maxval = readtostring(por); // max value
 
-        varrangCV(0) = b30str(minval);
-        varrangCV(1) = b30str(maxval);
+        varrangCV(0) = dnum(minval);
+        varrangCV(1) = dnum(maxval);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record B: missing range %s to %s of "
+                                     "variable %s\n",
+                                     varrangCV(0), varrangCV(1), varname);
+        // #nocov end
 
         varrangnams.push_back(varname);
 
@@ -601,11 +598,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // variable label
       if (varrec.compare("C") == 0) {
 
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- C ---" << std::endl;
-        // #nocov end
-
         std::string labellen;
 
         labellen = readtostring(por);
@@ -618,7 +610,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         // #nocov start
         if (debug)
-          Rcpp::Rcout << label << std::endl;
+          Rcpp::Rcout << tfm::format("record C: variable label \"%s\"\n", label);
         // #nocov end
 
         if (varlabels.empty())
@@ -632,11 +624,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
       // D : value labels
       if (varrec.compare("D") == 0) {
-
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- D ---" << std::endl;
-        // #nocov end
 
         std::string unk1;
         unk1 = readtostring(por);
@@ -659,11 +646,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           std::string labelsetnam( static_cast<size_t>(b30int(labelset)), '\0');
           labelsetnam = readstring(labelsetnam, por);
 
-          // #nocov start
-          if (debug)
-            Rcpp::Rcout << labelsetnam << std::endl;
-          // #nocov end
-
           labelsetnams.push_back(labelsetnam);
           ++nlabelsetnams;
 
@@ -671,11 +653,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         std::string labelnum;
         labelnum = readtostring(por);
-
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << labelnum << std::endl;
-        // #nocov end
 
         int32_t labnums = 0;
         labnums = b30int(labelnum);
@@ -708,12 +685,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
             labval = readtostring(por);
             labtxtlen = readtostring(por);
-
-            // #nocov start
-            if (debug) {
-              Rcpp::Rcout << "l & t: " << labval << " " << labtxtlen << std::endl;
-            }
-            // #nocov end
 
             if (b30int(labtxtlen) < 0 || static_cast<size_t>(b30int(labtxtlen)) > file.size())
               Rcpp::stop("Invalid string length in portable file.");
@@ -761,8 +732,11 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         // #nocov start
         if (debug) {
-          Rcpp::Rcout << labtxts << std::endl;
-          Rcpp::Rcout << labvals <<std::endl;
+          std::string sets;
+          for (int32_t i = nlabelsetnams - nolab; i < nlabelsetnams; ++i)
+            sets += (sets.empty() ? "" : ", ") + labelsetnams[static_cast<size_t>(i)];
+          Rcpp::Rcout << tfm::format("record D: %d value labels of variable %s\n",
+                                     labnums, sets);
         }
         // #nocov end
 
@@ -780,11 +754,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // documentation
       if (varrec.compare("E") == 0) {
 
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "--- E ---" << std::endl;
-        // #nocov end
-
         std::string doclen;
         int32_t doclen_i = 0;
 
@@ -794,6 +763,11 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         if (doclen_i < 0 || static_cast<size_t>(doclen_i) > file.size())
           Rcpp::stop("Invalid number of document lines in portable file.");
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record E: %d document lines\n", doclen_i);
+        // #nocov end
 
         for (int32_t i = 0; i < doclen_i; ++i)
         {
@@ -805,11 +779,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
           std::string docline( static_cast<size_t>(b30int(linelen)), '\0');
           docline = readstring(docline, por);
-
-          // #nocov start
-          if (debug)
-            Rcpp::Rcout << docline << std::endl;
-          // #nocov end
 
           doc.push_back(docline);
         }
@@ -828,11 +797,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     }
 
 
-    // #nocov start
-    if (debug)
-      Rcpp::Rcout << "varrec " << varrec << std::endl;
-    // #nocov end
-
     int32_t n = 0;
     int32_t nvars = 0;
     nvars = static_cast<int32_t>(varnames.size());
@@ -849,11 +813,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     // Data part found. Starts with F ends with Z...
     if ( varrec.compare("F") == 0) {
 
-      // #nocov start
-      if (debug)
-        Rcpp::Rcout << "--- F ---" << std::endl;
-      // #nocov end
-
       if (vars <= 0 || vars > nvars || static_cast<size_t>(vars) > vartypes.size())
         Rcpp::stop("The number of variables in the data record is invalid.");
 
@@ -866,11 +825,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           std::string val;
           val = readtostring(por);
 
-          // #nocov start
-          if (debug)
-            Rcpp::Rcout << val << std::endl;
-          // #nocov end
-
           // check that eof is really reached and not only a string "Z"
           // if (por.peek() == EOF)
           eof = val.find_first_not_of("Z") == std::string::npos;
@@ -878,17 +832,12 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           if (eof) {
             // #nocov start
             if (debug)
-              Rcpp::Rcout << "End of file found. n is " << n << std::endl;
+              Rcpp::Rcout << "end of data marker found\n";
             // #nocov end
             break;
           }
 
           int32_t const type = vartypes[static_cast<size_t>(ii)];
-
-          // #nocov start
-          if (debug)
-            Rprintf("type: %d\n", type);
-          // #nocov end
 
           switch(type)
           {
@@ -926,7 +875,8 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
       // #nocov start
       if (debug)
-        Rcpp::Rcout << "Dry run finished. n is known import beginns" << std::endl;
+        Rcpp::Rcout << tfm::format("record F at %d: %d cases of %d variables\n",
+                                   data_begin - 1, n, vars);
       // #nocov end
 
       // back to the data_begin part
@@ -969,15 +919,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
             double val_d = 0.0;
             val_d = dnum(val);
 
-            // #nocov start
-            if (debug) {
-              Rcpp::Rcout << varnames[static_cast<size_t>(ii)] << std::endl;
-
-              Rcpp::Rcout << val << std::endl;
-              Rprintf("%f\n", val_d);
-            }
-            // #nocov end
-
 
             REAL(VECTOR_ELT(df,ii))[kk] = val_d;
 
@@ -994,6 +935,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
             std::string val_s (static_cast<size_t>(val_s_len), '\0');
             val_s = readstring(val_s, por);
+
+            // values are padded to the width of the variable
+            rtrim(val_s);
 
             Rcpp::as<Rcpp::CharacterVector>(df[ii])[kk] = val_s;
 
