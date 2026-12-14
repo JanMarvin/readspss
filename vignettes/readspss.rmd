@@ -100,8 +100,8 @@ Using code by Ben Pfaff `readspss` can handle encrypted SPSS files.
 
 
 ```{R}
-flu <- system.file("extdata", "hotel.sav", package="readspss")
-fle <- system.file("extdata", "hotel-encrypted.sav", package="readspss")
+flu <- system.file("extdata", "hotel.sav", package = "readspss")
+fle <- system.file("extdata", "hotel-encrypted.sav", package = "readspss")
 
 df_u <- read.sav(flu)
 df_e <- read.sav(fle, pass = "pspp")

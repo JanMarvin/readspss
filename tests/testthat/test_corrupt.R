@@ -97,8 +97,10 @@ test_that("records with invalid sizes are rejected", {
   }
   patch <- function(pattern, offset, value) {
     hit <- which(vapply(seq_len(length(full) - length(pattern)),
-                        function(i) all(full[i - 1L + seq_along(pattern)] ==
-                                        pattern), NA))[1]
+                        function(i) {
+                          all(full[i - 1L + seq_along(pattern)] ==
+                                        pattern)
+                        }, NA))[1]
     bytes <- full
     bytes[hit + offset - 1L + seq_along(value)] <- value
     write_raw(bytes)
@@ -249,8 +251,9 @@ test_that("strings are converted from the encoding of the file", {
     write_raw(bytes)
   }
 
-  read_s <- function(name, char)
+  read_s <- function(name, char) {
     suppressWarnings(read_sav(with_encoding(name, char))$s)
+  }
 
   expect_equal(read_s("ISO-8859-1", 0xe4), "a\u00e4b")
   expect_equal(read_s("latin1", 0xe4), "a\u00e4b")
