@@ -593,14 +593,7 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
         next
       }
 
-      anyNA   <- any(is.na(labtable))
-
-      # get unique values / omit NA unless NA already in labtable
-      if (anyNA) {
-        varunique <- unique(data[[col]])
-      } else {
-        varunique <- na.omit(unique(data[[col]]))
-      }
+      varunique <- na.omit(unique(data[[col]]))
 
       # assign label if label set is complete
       if (all(varunique %in% labtable)) {

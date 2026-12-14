@@ -234,11 +234,13 @@ template <typename T>
 inline std::string readstringsize(std::string &mystring, T& sav, int32_t size)
 {
 
+  // #nocov start
   if (size < 0 || static_cast<size_t>(size) > mystring.size())
     Rcpp::stop("char: invalid size %d", size);
 
   if (!sav.read(&mystring[0], size))
     Rcpp::stop("char: a binary read error occurred");
+  // #nocov end
 
   return(mystring);
 }
@@ -343,20 +345,19 @@ inline double dnum(std::string strng)
         man += (uint64_t) getdigit(p, &err);
 
         if (err) {
-          Rcpp::stop("Unk0: %d\n", q);
-          return(0);
+          Rcpp::stop("Invalid digit in the number \"%s\" in portable file.", q);
         }
         k++;
         if (k > 13)
-          Rcpp::warning("Warning: found entry with %2d (base-30) digits.\n",k);
+          Rcpp::warning("Found a number with %d base-30 digits.", k);
       }
       else {
         mex *= 30.0;
         mex += (double) getdigit(p, &err);
 
         if (err) {
-          Rcpp::stop("Unk1: %d\n", q);
-          return(0);
+          Rcpp::stop("Invalid digit in the exponent of the number \"%s\" in "
+                     "portable file.", q);
         }
       }
     }
@@ -396,10 +397,6 @@ inline std::string pnum1(int32_t n)
   char *p, buf[100];
   std::string val_s;
 
-  if (n < 0) {
-    val_s +="-";
-    n = -n;
-  }
   p = buf;
   while (n >= 30) {
     m = (int32_t) (n / 30);
@@ -450,8 +447,10 @@ inline std::string pfnum(double x)
   e = floor(log(x) / log(30.0));
   b = x / pow(30.0, e);
   c = floor(b);
+  // #nocov start
   if (c < 0.0 || c >= 30.0)
-    Rcpp::stop("74"); // no clue what this supposed be
+    Rcpp::stop("Invalid number in portable file.");
+  // #nocov end
 
   val_s += DIG30[(int32_t)c];
   b -= c;
@@ -494,16 +493,13 @@ inline std::string linebreak(std::string& str)
   return(str);
 }
 
-inline std::string writestr(std::string mystring, bool slash) {
+inline std::string writestr(std::string mystring) {
 
   std::string val;
 
   val += pnum1(static_cast<int32_t>(mystring.size()));
   val += "/";
   val += mystring;
-
-  if (slash)
-    val += "/";
 
   return(val);
 

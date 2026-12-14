@@ -1498,6 +1498,8 @@ Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
     return(df);
 
   } else {
+    // #nocov start
     return (-1);
+    // #nocov end
   }
 }

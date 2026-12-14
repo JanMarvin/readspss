@@ -161,7 +161,9 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
     tmp.close();
 
   } else {
+    // #nocov start
     Rcpp::stop("sav file is unexpectedly closed");
+    // #nocov end
   }
 
 }

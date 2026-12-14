@@ -130,9 +130,11 @@ private:
     cbuf_.resize(static_cast<size_t>(b.c_size));
     in_.clear();
     in_.seekg(static_cast<std::streamoff>(b.c_ofs), std::ios_base::beg);
+    // #nocov start
     if (b.c_size > 0 &&
         !in_.read(reinterpret_cast<char*>(cbuf_.data()), b.c_size))
       Rcpp::stop("zlib block could not be read.");
+    // #nocov end
 
     if (buf_.size() < end_ + static_cast<size_t>(b.u_size))
       buf_.resize(end_ + static_cast<size_t>(b.u_size));

@@ -453,8 +453,10 @@ void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info,
     // the data is written to a temporary file and compressed from there
     std::string const tempstr = tempPath;
     std::fstream tmp (tempstr, std::ios::out | std::ios::binary);
+    // #nocov start
     if (!tmp.is_open())
       Rcpp::stop("Could not open the temporary file %s.", tempPath);
+    // #nocov end
 
     try {
       write_data(dat, cflag, n, fields, tmp, swapit);

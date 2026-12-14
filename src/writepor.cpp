@@ -80,13 +80,13 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
 
     file += "A"; // vers
 
-    file += writestr(datestamp, 0);
+    file += writestr(datestamp);
 
-    file += writestr(timestamp, 0);
+    file += writestr(timestamp);
 
     file += "1";
 
-    file += writestr("readspss reads and writes por files", 0);
+    file += writestr("readspss reads and writes por files");
 
     file += "4"; // varrec
     file += pnum1(k);
@@ -119,7 +119,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
       file += pnum1(vartypi);
       file += "/";
 
-      file += writestr(Riconv2(nvarname, toEncoding, lossy), 0);
+      file += writestr(Riconv2(nvarname, toEncoding, lossy));
 
       int32_t pfmt1 = 0, wfmt1 = 0;
       int32_t pfmt2 = 8, wfmt2 = 8;
@@ -172,7 +172,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
           file += "/";
         } else {
           std::string const missval = Rcpp::as<std::string>(missings[nvarname]);
-          file += writestr(Riconv2(missval, toEncoding, lossy), 0);
+          file += writestr(Riconv2(missval, toEncoding, lossy));
         }
 
       }
@@ -188,7 +188,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
 
         file += "C"; //var
 
-        file += writestr(Riconv2(lab, toEncoding, lossy), 0);
+        file += writestr(Riconv2(lab, toEncoding, lossy));
       }
 
     }
@@ -210,7 +210,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
 
       file += pnum1(1); // nolab
       file += "/";
-      file += writestr(Riconv2(nlabs, toEncoding, lossy), 0); // labelsetnam
+      file += writestr(Riconv2(nlabs, toEncoding, lossy)); // labelsetnam
 
       file += pnum1(static_cast<int32_t>(labtab.size())); // labnums
       file += "/";
@@ -225,7 +225,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
         file += pfnum(labtab(j));
         file += "/";
         std::string const labtext = Rcpp::as<std::string>(labtn(j));
-        file += writestr(Riconv2(labtext, toEncoding, lossy), 0);
+        file += writestr(Riconv2(labtext, toEncoding, lossy));
 
       }
 
@@ -290,7 +290,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
             if (val_s.size() < static_cast<size_t>(type))
               val_s.append(static_cast<size_t>(type) - val_s.size(), ' ');
 
-            file += writestr(val_s, 0);
+            file += writestr(val_s);
             break;
           }
         }

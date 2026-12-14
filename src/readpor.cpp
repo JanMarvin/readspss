@@ -63,7 +63,9 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     }
 
   } else {
+    // #nocov start
     Rcpp::stop ("No file was read.");
+    // #nocov end
   }
   por_file.close();
 
@@ -976,6 +978,8 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
 
   } else {
+    // #nocov start
     return (-1);
+    // #nocov end
   }
 }

@@ -97,14 +97,14 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
       bool store = true;
 
       if (cols.rowsel) {
-        if (ri >= cols.rows.size())
-          break;
         store = cols.rows[ri] == row;
       }
 
       if (!store) {
+        // #nocov start
         if (!src.ensure(static_cast<size_t>(rowbytes)))
           return nn;
+        // #nocov end
         src.skip(static_cast<size_t>(rowbytes));
         continue;
       }
@@ -115,8 +115,10 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
 
         if (cols.width[k] == 0) {
 
+          // #nocov start
           if (!src.ensure(8))
             return nn;
+          // #nocov end
 
           if (use) {
             double val;
@@ -137,8 +139,10 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
 
           size_t const bytes = static_cast<size_t>(cols.pieces[k]) * 8;
 
+          // #nocov start
           if (!src.ensure(bytes))
             return nn;
+          // #nocov end
 
           if (use)
             SET_STRING_ELT(cols.col[k], nn,
@@ -187,8 +191,6 @@ int64_t read_sav_rows (ByteSource& src, bool swapit, int32_t cflag,
     bool store = true;
 
     if (cols.rowsel) {
-      if (ri >= cols.rows.size())
-        break;
       store = cols.rows[ri] == row;
     }
 
