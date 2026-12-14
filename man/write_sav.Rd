@@ -16,7 +16,8 @@ write_sav(
   debug = FALSE,
   is_zsav = FALSE,
   disppar,
-  missings = NULL
+  missings = NULL,
+  pass = NULL
 )
 
 write.sav(
@@ -30,7 +31,8 @@ write.sav(
   debug = FALSE,
   is_zsav = FALSE,
   disppar,
-  missings = NULL
+  missings = NULL,
+  pass = NULL
 )
 }
 \arguments{
