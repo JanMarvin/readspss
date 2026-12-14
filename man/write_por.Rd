@@ -13,7 +13,8 @@ write_por(
   convert_factors = TRUE,
   to_encoding = "CP1252",
   convert_dates = TRUE,
-  tz = "GMT"
+  tz = "GMT",
+  debug = FALSE
 )
 
 write.por(
@@ -24,7 +25,8 @@ write.por(
   convert.factors = TRUE,
   toEncoding = "CP1252",
   convert.dates = TRUE,
-  tz = "GMT"
+  tz = "GMT",
+  debug = FALSE
 )
 }
 \arguments{
@@ -52,6 +54,9 @@ by the hex codes of its original bytes and a warning is given.}
 \item{convert_dates}{\emph{logical} should dates be converted to SPSS format}
 
 \item{tz}{\emph{character} The name of the timezone convert_dates will use.}
+
+\item{debug}{\emph{logical} if \code{TRUE} every record is printed while it is
+written. Offsets count the characters without line breaks.}
 
 \item{add.rownames, convert.factors, toEncoding, convert.dates}{the older names
 of \code{add_rownames}, \code{convert_factors}, \code{to_encoding} and \code{convert_dates}, used

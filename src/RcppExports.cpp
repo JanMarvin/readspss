@@ -94,13 +94,14 @@ BEGIN_RCPP
 END_RCPP
 }
 // writepor
-void writepor(const char * filePath, Rcpp::DataFrame dat);
-RcppExport SEXP _readspss_writepor(SEXP filePathSEXP, SEXP datSEXP) {
+void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug);
+RcppExport SEXP _readspss_writepor(SEXP filePathSEXP, SEXP datSEXP, SEXP debugSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type dat(datSEXP);
-    writepor(filePath, dat);
+    Rcpp::traits::input_parameter< const bool >::type debug(debugSEXP);
+    writepor(filePath, dat, debug);
     return R_NilValue;
 END_RCPP
 }
@@ -129,7 +130,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readspss_readpor", (DL_FUNC) &_readspss_readpor, 4},
     {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 6},
     {"_readspss_writeencrypted", (DL_FUNC) &_readspss_writeencrypted, 3},
-    {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 2},
+    {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 3},
     {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 8},
     {NULL, NULL, 0}
 };

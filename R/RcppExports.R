@@ -84,11 +84,12 @@ writeencrypted <- function(plainPath, filePath, pass) {
 #'
 #' @param filePath The full systempath to the dta file you want to import.
 #' @param dat the data frame
+#' @param debug print the records while they are written
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-writepor <- function(filePath, dat) {
-    invisible(.Call(`_readspss_writepor`, filePath, dat))
+writepor <- function(filePath, dat, debug) {
+    invisible(.Call(`_readspss_writepor`, filePath, dat, debug))
 }
 
 #' writes the binary SPSS file

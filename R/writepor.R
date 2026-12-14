@@ -22,6 +22,8 @@
 #'  by the hex codes of its original bytes and a warning is given.
 #' @param convert_dates _logical_ should dates be converted to SPSS format
 #' @param tz _character_ The name of the timezone convert_dates will use.
+#' @param debug _logical_ if `TRUE` every record is printed while it is
+#'  written. Offsets count the characters without line breaks.
 #' @details Strings longer than 255 chars are not provided.
 #'  File will be stored using "CP1252" encoding.
 #'
@@ -30,7 +32,7 @@
 #' @export
 write_por <- function(dat, filepath, label, add_rownames = FALSE,
                       convert_factors = TRUE, to_encoding = "CP1252",
-                      convert_dates = TRUE, tz = "GMT") {
+                      convert_dates = TRUE, tz = "GMT", debug = FALSE) {
 
   if (missing(filepath))
     stop("need a path")
@@ -221,7 +223,7 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
   attr(dat, "isint") <- isint
   attr(dat, "toEncoding") <- to_encoding
 
-  writepor(filepath, dat)
+  writepor(filepath, dat, debug)
 }
 
 #' @param add.rownames,convert.factors,toEncoding,convert.dates the older names
@@ -231,8 +233,8 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
 #' @export
 write.por <- function(dat, filepath, label, add.rownames = FALSE,
                       convert.factors = TRUE, toEncoding = "CP1252",
-                      convert.dates = TRUE, tz = "GMT") {
+                      convert.dates = TRUE, tz = "GMT", debug = FALSE) {
   write_por(dat, filepath, label = label, add_rownames = add.rownames,
             convert_factors = convert.factors, to_encoding = toEncoding,
-            convert_dates = convert.dates, tz = tz)
+            convert_dates = convert.dates, tz = tz, debug = debug)
 }

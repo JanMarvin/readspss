@@ -1273,3 +1273,31 @@ test_that("sav files with damaged or unusual records are read", {
                                                        endian = "little")))),
                  "Found bias = 101")
 })
+
+test_that("por files print their records when debug is set", {
+  por <- tempfile(fileext = ".por")
+  on.exit(unlink(por))
+
+  dd <- data.frame(a = c(1, 99), f = factor(c("u", "v")),
+                   s = c("x", "yy"), stringsAsFactors = FALSE)
+  attr(dd, "missings") <- list(A = 99)
+
+  expect_silent(write_por(dd, por, label = c("A", "F", "S")))
+
+  out <- capture.output(write_por(dd, por, label = c("A", "F", "S"),
+                                  debug = TRUE))
+  expect_match(out[1], "^record 7 at [0-9]+: variable \"A\", numeric$")
+  expect_true(any(grepl("record 8 at [0-9]+: missing value of variable \"A\"",
+                        out)))
+  expect_true(any(grepl("record 7 at [0-9]+: variable \"S\", string of width 2",
+                        out)))
+  expect_true(any(grepl("record C at [0-9]+: label \"S\"", out)))
+  expect_true(any(grepl("record D at [0-9]+: value labels \"F\", 2 labels",
+                        out)))
+  expect_true(any(grepl("record F at [0-9]+: data, 2 cases of 3 variables",
+                        out)))
+  expect_match(out[length(out)], "^end of data at [0-9]+$")
+
+  got <- read_por(por)
+  expect_equal(got$A, c(1, NA))
+})

@@ -29,11 +29,12 @@
 //'
 //' @param filePath The full systempath to the dta file you want to import.
 //' @param dat the data frame
+//' @param debug print the records while they are written
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
 // [[Rcpp::export]]
-void writepor(const char * filePath, Rcpp::DataFrame dat)
+void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug)
 {
 
   int32_t k = static_cast<int32_t>(dat.size());
@@ -43,9 +44,6 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
   std::fstream por(filePath, std::ios::out | std::ios::binary);
   if (por.is_open())
   {
-
-    bool debug = false;
-
 
     Rcpp::CharacterVector nvarnames = Rcpp::as<Rcpp::CharacterVector>(dat.attr("nvarnames"));
     Rcpp::IntegerVector vartyp = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vartyp"));
@@ -101,17 +99,22 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
     for (size_t i = 0; i < static_cast<size_t>(k); ++i) {
 
-      // #nocov start
-      if (debug)
-        Rcpp::Rcout << "--- 7 ---" << std::endl;
-      // #nocov end
-
-      file += "7"; //var
-
       int32_t vartypi = vtyp(i);
       int32_t isdate = vartyp(i);
 
       std::string nvarname = Rcpp::as<std::string>(nvarnames(i));
+
+      if (debug) {
+        if (vartypi == 0)
+          Rcpp::Rcout << tfm::format("record 7 at %d: variable \"%s\", numeric\n",
+                                     file.size(), nvarname);
+        else
+          Rcpp::Rcout << tfm::format("record 7 at %d: variable \"%s\", string "
+                                     "of width %d\n", file.size(), nvarname,
+                                     vartypi);
+      }
+
+      file += "7"; //var
 
       file += pnum1(vartypi);
       file += "/";
@@ -157,6 +160,11 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       if (!Rf_isNull(missings) &&
           missings.containsElementNamed(nvarname.c_str())) {
 
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 8 at %d: missing value of "
+                                     "variable \"%s\"\n", file.size(),
+                                     nvarname);
+
         file += "8";
 
         if (vartypi == 0) {
@@ -172,14 +180,13 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
 
       if (!Rf_isNull(label) && (Rf_length(label) == k )) {
 
-        // #nocov start
+        std::string lab = Rcpp::as<std::string>(label(i));
+
         if (debug)
-          Rcpp::Rcout << "--- C ---" << std::endl;
-        // #nocov end
+          Rcpp::Rcout << tfm::format("record C at %d: label \"%s\"\n",
+                                     file.size(), lab);
 
         file += "C"; //var
-
-        std::string lab = Rcpp::as<std::string>(label(i));
 
         file += writestr(Riconv2(lab, toEncoding, lossy), 0);
       }
@@ -189,10 +196,7 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
     // one value label record per factor
     while (!Rf_isNull(labtabs) && nolabtab < Rf_length(labtabs)) {
 
-      // #nocov start
-      if (debug)
-        Rcpp::Rcout << "--- D ---" << std::endl;
-      // #nocov end
+      const size_t recpos = file.size();
 
       file += "D";
 
@@ -211,16 +215,12 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       file += pnum1(static_cast<int32_t>(labtab.size())); // labnums
       file += "/";
 
+      if (debug)
+        Rcpp::Rcout << tfm::format("record D at %d: value labels \"%s\", %d "
+                                   "labels\n", recpos, nlabs, labtab.size());
 
       // numerics requires pnum1()
       for (size_t j = 0; j < static_cast<size_t>(labtab.size()); ++j) {
-
-        // #nocov start
-        if (debug) {
-          Rcpp::Rcout << labtab(j) << std::endl; // val
-          Rcpp::Rcout << labtn(j) << std::endl;  // lab
-        }
-        // #nocov end
 
         file += pfnum(labtab(j));
         file += "/";
@@ -232,15 +232,11 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
       ++nolabtab;
     }
 
-    // start data part
-    file += "F";
-
-
-    // #nocov start
     if (debug)
-      Rcpp::Rcout << "--- F ---" << std::endl;
-    // #nocov end
+      Rcpp::Rcout << tfm::format("record F at %d: data, %d cases of %d "
+                                 "variables\n", file.size(), n, k);
 
+    file += "F";
 
     // convert every column once instead of every cell
     std::vector<Rcpp::NumericVector> numcol(static_cast<size_t>(k));
@@ -300,6 +296,9 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
         }
       }
     }
+
+    if (debug)
+      Rcpp::Rcout << tfm::format("end of data at %d\n", file.size());
 
     // end with a "Z" even if the line is already
     // 80 chars long
