@@ -106,7 +106,7 @@ write_por <- function(dat, filepath, label, add_rownames = FALSE,
   # widths are those of the strings as written in to_encoding
   vtyp[vtyp != 0] <- as.integer(sapply(dat[vtyp != 0], function(x) {
     if (nzchar(to_encoding))
-      x <- iconv(x, from = "", to = to_encoding, sub = "byte")
+      x <- iconv(enc2utf8(x), from = "UTF-8", to = to_encoding, sub = "byte")
     max(1L, nchar(x, type = "bytes"), na.rm = TRUE)
   }))
 

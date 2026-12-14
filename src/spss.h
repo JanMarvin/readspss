@@ -532,12 +532,15 @@ inline T Riconv2(T const &mystring, std::string const &encStr, bool &lossy) {
 
   Rcpp::Environment base("package:base");
   Rcpp::Function iconv(base.get("iconv"));
+  Rcpp::Function enc2utf8(base.get("enc2utf8"));
 
   // a genuinely missing string stays NA after conversion regardless of sub;
   // that is not a lossy replacement and must not be counted as one.
   Rcpp::CharacterVector const orig = Rcpp::wrap(mystring);
 
-  Rcpp::CharacterVector const exact = iconv(mystring, Rcpp::Named("from", ""),
+  Rcpp::CharacterVector const utf8 = enc2utf8(mystring);
+
+  Rcpp::CharacterVector const exact = iconv(utf8, Rcpp::Named("from", "UTF-8"),
                                             Rcpp::Named("to", encStr),
                                             Rcpp::Named("sub", Rcpp::CharacterVector::create(NA_STRING)));
 
@@ -546,7 +549,7 @@ inline T Riconv2(T const &mystring, std::string const &encStr, bool &lossy) {
       Rcpp::CharacterVector::is_na(exact[i]);
 
   return Rcpp::as<T>(
-    iconv(mystring, Rcpp::Named("from", ""), Rcpp::Named("to", encStr),
+    iconv(utf8, Rcpp::Named("from", "UTF-8"), Rcpp::Named("to", encStr),
           Rcpp::Named("sub", "byte"))
   );
 
