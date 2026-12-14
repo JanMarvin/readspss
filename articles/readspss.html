@@ -31,7 +31,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readspss</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.1</span>
       </span>
     </div>
 
@@ -73,7 +73,7 @@ Garbuszus</h4>
             
             <h4 data-toc-skip class="date">2021-10-30</h4>
       
-      <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readspss/blob/v1.0/vignettes/readspss.rmd" class="external-link"><code>vignettes/readspss.rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readspss/blob/main/vignettes/readspss.rmd" class="external-link"><code>vignettes/readspss.rmd</code></a></small>
       <div class="hidden name"><code>readspss.rmd</code></div>
 
     </div>
@@ -158,8 +158,8 @@ across many.</p>
 <p>Using code by Ben Pfaff <code>readspss</code> can handle encrypted
 SPSS files.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">flu</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"hotel.sav"</span>, package<span class="op">=</span><span class="st">"readspss"</span><span class="op">)</span></span>
-<span><span class="va">fle</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"hotel-encrypted.sav"</span>, package<span class="op">=</span><span class="st">"readspss"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">flu</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"hotel.sav"</span>, package <span class="op">=</span> <span class="st">"readspss"</span><span class="op">)</span></span>
+<span><span class="va">fle</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"hotel-encrypted.sav"</span>, package <span class="op">=</span> <span class="st">"readspss"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">df_u</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_sav.html">read.sav</a></span><span class="op">(</span><span class="va">flu</span><span class="op">)</span></span>
 <span><span class="va">df_e</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_sav.html">read.sav</a></span><span class="op">(</span><span class="va">fle</span>, pass <span class="op">=</span> <span class="st">"pspp"</span><span class="op">)</span></span></code></pre></div>
