@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="index.html">readspss</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.20</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0</span>
       </span>
     </div>
 
@@ -71,18 +71,18 @@
 <div class="page-header"><h1 id="readspss">readspss<a class="anchor" aria-label="anchor" href="#readspss"></a>
 </h1></div>
 <p><img src="https://github.com/JanMarvin/readspss/workflows/R-CMD-check/badge.svg" alt="R-CMD-check"><a href="https://app.codecov.io/gh/JanMarvin/readspss?branch=main" class="external-link"><img src="https://codecov.io/gh/JanMarvin/readspss/branch/main/graph/badge.svg" alt="Codecov test coverage"></a> <a href="https://janmarvin.r-universe.dev/readspss" class="external-link"><img src="https://janmarvin.r-universe.dev/badges/readspss" alt="r-universe"></a></p>
-<p>R package using Rcpp to parse an SPSS file into a data.frame(). Currently <code>read.sav</code> and <code>read.por</code> are the main functions and feature of this package. Writing of SPSS files is provided by <code>write.por</code> and <code>write.sav</code>. Writing is limited to uncompressed por and sav files and to compressed sav file.</p>
+<p>R package using Rcpp to parse an SPSS file into a data.frame(). Currently <code>read_sav</code> and <code>read_por</code> are the main functions and feature of this package. Writing of SPSS files is provided by <code>write_por</code> and <code>write_sav</code>. Writing is available for por, sav and zsav files.</p>
 <p>It works. Its read function is extensively tested on approximately 600+ sav-files and ~100 por-files. The code is maturing and is frequently tested. The read functions imports everything into a data frame. Including long strings and labels. Various features such as importing of value label or missings are tested and are working as intended.</p>
-<p>The package features reading of</p>
+<p>The package reads</p>
 <ul>
 <li>sav files,</li>
 <li>zsav files,</li>
 <li>encrypted sav files and</li>
 <li>por files</li>
 </ul>
-<p>and (experimental) writing support of (un)compressed</p>
+<p>and writes</p>
 <ul>
-<li>sav files and</li>
+<li>sav files,</li>
 <li>zsav files and</li>
 <li>por files.</li>
 </ul>
@@ -90,7 +90,8 @@
 <p>In comparison to <code>haven</code> and <code>foreign</code> this package preforms pretty well. It reads more files than each of its predecessors, some are only readable using <code>readspss</code> and it covers a few more cases of missing values.</p>
 <p>Focus was not so much on winning every benchmark, but reading all features of an SPSS file and to be as exactly as possible. So some benchmarks are won and others are lost. It is entirely up to the task. Besides the data itself <code>readspss</code> ships additional information provided by the SPSS files like the data label, documentation, date and timestamp.</p>
 <p>Reading of sav and por files is considered feature complete.</p>
-<p>Writing of (un)compressed sav and por files is implemented and considered working. Unsupported features are reading and writing of dates (might no longer be true) and writing of long strings.</p>
+<p>Writing of (un)compressed sav, zsav and por files is implemented and considered working. Strings of up to 32767 bytes, labels, user defined missing values, dates and date times are written. Files written by <code>write_sav</code> and <code>write_por</code> were opened and saved again in SPSS (see <code>tools/spss-writer-notes.md</code>).</p>
+<p>Functions come in snake case (<code><a href="reference/read_sav.html">read_sav()</a></code>) and in the dotted legacy spelling (<code><a href="reference/read_sav.html">read.sav()</a></code>). <code><a href="reference/read_sav.html">read_sav()</a></code> can read selected rows and columns only with <code>select_rows</code> and <code>select_cols</code>.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
@@ -111,8 +112,8 @@
 <code class="sourceCode R"><span><span class="va">fls</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"electric.sav"</span>, package <span class="op">=</span> <span class="st">"readspss"</span><span class="op">)</span></span>
 <span><span class="va">flp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"electric.por"</span>, package <span class="op">=</span> <span class="st">"readspss"</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">df_s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read.sav.html">read.sav</a></span><span class="op">(</span><span class="va">fls</span><span class="op">)</span></span>
-<span><span class="va">df_p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read.por.html">read.por</a></span><span class="op">(</span><span class="va">flp</span><span class="op">)</span></span>
+<span><span class="va">df_s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_sav.html">read_sav</a></span><span class="op">(</span><span class="va">fls</span><span class="op">)</span></span>
+<span><span class="va">df_p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_por.html">read_por</a></span><span class="op">(</span><span class="va">flp</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="va">df_s</span>, <span class="va">df_p</span>, check.attributes <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>

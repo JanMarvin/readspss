@@ -6,11 +6,12 @@
 <url><loc>/authors.html</loc></url>
 <url><loc>/index.html</loc></url>
 <url><loc>/news/index.html</loc></url>
+<url><loc>/reference/converttimedate.html</loc></url>
 <url><loc>/reference/index.html</loc></url>
-<url><loc>/reference/read.por.html</loc></url>
-<url><loc>/reference/read.sav.html</loc></url>
-<url><loc>/reference/read.spss.html</loc></url>
-<url><loc>/reference/write.por.html</loc></url>
-<url><loc>/reference/write.sav.html</loc></url>
+<url><loc>/reference/read_por.html</loc></url>
+<url><loc>/reference/read_sav.html</loc></url>
+<url><loc>/reference/read_spss.html</loc></url>
+<url><loc>/reference/write_por.html</loc></url>
+<url><loc>/reference/write_sav.html</loc></url>
 </urlset>
 
