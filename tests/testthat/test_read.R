@@ -33,7 +33,8 @@ df_r <- read.sav(df, convert.factors = FALSE, use.missings = FALSE,
 suppressWarnings(# caused by foreign
   df_f <- foreign::read.spss(df, to.data.frame = TRUE, use.value.labels = FALSE,
                              use.missings = FALSE, stringsAsFactors = FALSE,
-                             trim_values = TRUE, trim.factor.names = TRUE)
+                             trim_values = TRUE, trim.factor.names = TRUE,
+                             reencode = FALSE)
 )
 
 
@@ -46,6 +47,7 @@ chars <- sapply(df_f, is.character)
 chars <- names(chars)[chars]
 
 for (char in chars) {
+  Encoding(df_f[[char]]) <- "UTF-8"
   df_f[[char]] <- trimws(df_f[[char]])
 }
 
@@ -54,6 +56,226 @@ test_that("testdata", {
   expect_true(all.equal(df_r, df_f, check.attributes = FALSE))
 })
 
+
+test_that("very long string entries that do not match the variables are not joined", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(aaaa = c("a", "b"), bbbb = c("c", "d"), cccc = c("e", "f"),
+                   long = c(strrep("x", 300), strrep("y", 600)),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  # declare the very long string for the first variable
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  pat <- charToRaw("LONG=00600")
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + seq_along(pat) - 1L] == pat), NA)]
+  expect_length(pos, 1L)
+  raw[pos + 0:3] <- charToRaw("AAAA")
+  writeBin(raw, tmp)
+
+  expect_warning(res <- read_sav(tmp), "does not match")
+  expect_equal(res$aaaa, dd$aaaa)
+  expect_equal(res$bbbb, dd$bbbb)
+  expect_equal(res$cccc, dd$cccc)
+})
+
+test_that("character codes of a file select the encoding", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(id = 1:3, s = c("abc", "def", "ghi"), stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  # record of subtype 3, the character code is its eighth value
+  pat <- as.raw(c(7, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:15] == pat), NA)]
+  expect_length(pos, 1L)
+  at <- pos + 16L + 7L * 4L
+
+  codes <- c(2L, 3L, 4L, 932L, 437L, 850L, 852L, 857L, 862L, 866L, 874L, 936L,
+             949L, 950L, 1250:1258, 10000L, 20127L, 28591:28599, 28603L,
+             28605L, 65001L)
+
+  for (cc in codes) {
+    raw2 <- raw
+    raw2[at + 0:3] <- writeBin(cc, raw(), endian = "little")
+    writeBin(raw2, tmp)
+    res <- expect_no_warning(read_sav(tmp))
+    expect_equal(res$s, dd$s, info = cc)
+  }
+})
+
+test_that("files with an unknown number of rows are counted", {
+  dd <- data.frame(id = as.numeric(1:5), s = c("a", "b", "c", "d", "e"),
+                   stringsAsFactors = FALSE)
+
+  for (type in c("none", "byte", "zsav")) {
+    tmp <- tempfile(fileext = if (type == "zsav") ".zsav" else ".sav")
+
+    write_sav(dd, tmp, compress = type != "none", is_zsav = type == "zsav")
+
+    con <- file(tmp, "rb")
+    raw <- readBin(con, "raw", file.size(tmp))
+    close(con)
+
+    # number of cases in the header
+    raw[81:84] <- writeBin(-1L, raw(), endian = "little")
+    writeBin(raw, tmp)
+
+    res <- read_sav(tmp)
+    expect_equal(res$id, dd$id, info = type)
+    expect_equal(res$s, dd$s, info = type)
+
+    unlink(tmp)
+  }
+})
+
+test_that("value labels of long strings are read", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(id = 1:3, ls = c("abcdefghijkl", "mnopqrstuvwx", "abcdefghijkl"),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  pat <- as.raw(c(0xe7, 3, 0, 0, 0, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:7] == pat), NA)]
+
+  int32 <- function(x) writeBin(as.integer(x), raw(), endian = "little")
+  body <- c(int32(2), charToRaw("LS"), int32(12), int32(2),
+            int32(12), charToRaw("abcdefghijkl"), int32(5), charToRaw("first"),
+            int32(12), charToRaw("mnopqrstuvwx"), int32(6), charToRaw("second"))
+  rec <- c(int32(7), int32(21), int32(1), int32(length(body)), body)
+
+  writeBin(c(raw[seq_len(pos[1] - 1L)], rec, raw[pos[1]:length(raw)]), tmp)
+
+  res <- read_sav(tmp)
+  expect_equal(levels(res$ls), c("first", "second"))
+  expect_equal(as.character(res$ls), c("first", "second", "first"))
+})
+
+test_that("leading spaces of labels are kept", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  lv <- c("  a", " b", "c")
+  dd <- data.frame(f = factor(lv, levels = lv))
+  write_sav(dd, tmp, label = "  a label")
+
+  res <- read_sav(tmp)
+  expect_equal(levels(res$f), lv)
+  expect_equal(attr(res, "var.label"), "  a label")
+})
+
+test_that("damaged files give errors", {
+  dd <- data.frame(a = 1:100, b = seq(0.5, 50, length.out = 100))
+
+  zsav <- tempfile(fileext = ".zsav")
+  sav <- tempfile(fileext = ".sav")
+  on.exit(unlink(c(zsav, sav)))
+
+  write_sav(dd, zsav, compress = TRUE, is_zsav = TRUE)
+  write_sav(dd, sav, compress = FALSE)
+
+  cutfile <- function(fl, n) {
+    raw <- readBin(fl, "raw", file.size(fl))
+    out <- tempfile(fileext = paste0(".", tools::file_ext(fl)))
+    writeBin(raw[seq_len(if (n < 0) length(raw) + n else n)], out)
+    out
+  }
+
+  for (n in c(100, -10, -200)) {
+    tmp <- cutfile(zsav, n)
+    expect_error(read_sav(tmp))
+    unlink(tmp)
+  }
+
+  for (n in c(200, -30)) {
+    tmp <- cutfile(sav, n)
+    expect_error(suppressWarnings(read_sav(tmp)))
+    unlink(tmp)
+  }
+})
+
+test_that("por records of a variable before the first variable give errors", {
+  fp <- system.file("extdata", "electric.por", package = "readspss")
+  raw <- readBin(fp, "raw", file.size(fp))
+
+  # the first variable record follows the precision record
+  pos <- grepRaw("5B/\r\n7", raw, fixed = TRUE) + 5L
+
+  for (rec in c("8", "9", "A", "B")) {
+    tmp <- tempfile(fileext = ".por")
+    bad <- raw
+    bad[pos] <- charToRaw(rec)
+    writeBin(bad, tmp)
+    expect_error(read_por(tmp), "without a variable")
+    unlink(tmp)
+  }
+})
+
+test_that("four byte UTF-8 characters are kept", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(x = c("a\U0001F600b", "\U0001F4A9"),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp)
+  expect_equal(read_sav(tmp)$x, dd$x)
+})
+
+test_that("multibyte characters split between the parts of a very long string", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  # one ASCII letter and 299 pairs of "ab", that become 299 two byte characters
+  # of code page 932. The 252nd byte is the first byte of a pair
+  dd <- data.frame(s = paste0("x", strrep("ab", 299)), stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  raw <- readBin(tmp, "raw", file.size(tmp))
+
+  pat <- charToRaw(paste0("x", strrep("ab", 20)))
+  start <- which(raw == pat[1])
+  start <- start[vapply(start, function(i) all(raw[i + seq_along(pat) - 1L] == pat), NA)]
+  expect_length(start, 1L)
+
+  data <- start + seq_len(3L * 256L) - 1L
+  raw[data[raw[data] == charToRaw("a")]] <- as.raw(0x82)
+  raw[data[raw[data] == charToRaw("b")]] <- as.raw(0xA0)
+
+  pat <- as.raw(c(7, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:15] == pat), NA)]
+  raw[pos + 16L + 7L * 4L + 0:3] <- writeBin(932L, raw(), endian = "little")
+
+  # the record of subtype 20 names the encoding as well
+  pat <- as.raw(c(7, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0))
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + 0:15] == pat), NA)]
+  expect_length(pos, 1L)
+  raw[pos + 16L + 0:4] <- charToRaw("CP932")
+
+  writeBin(raw, tmp)
+
+  res <- read_sav(tmp)
+  expect_equal(res$s, paste0("x", strrep("\u3042", 299)))
+})
 
 # pspp testfiles ###############################################################
 
@@ -187,6 +409,17 @@ test_that("encrypted", {
   expect_true(all.equal(df_u, df_e, check.attributes = FALSE))
 })
 
+test_that("decrypted copies are not left behind", {
+  expect_error(suppressMessages(read.sav(fle, pass = "wrong")))
+
+  # cut inside the dictionary, the data is decrypted but can not be read
+  cut <- tempfile(fileext = ".sav")
+  writeBin(readBin(fle, "raw", 36L + 16L * 40L), cut)
+  expect_error(suppressWarnings(read.sav(cut, pass = "pspp")))
+  expect_false(file.exists(".readspss_enc_tmp_file"))
+  expect_length(list.files(tempdir(), "^readspss_enc_"), 0L)
+})
+
 #### por test ####
 
 
@@ -292,14 +525,240 @@ exp <- structure(
       0, 0, 0),
     dim = c(34L, 11L)),
   var.label = character(0),
-  lmissing = list()
+  lmissing = list(),
+  fileattrs = structure(list(), names = character(0)),
+  varattrs = structure(list(), names = character(0))
 )
+
+# pspp stamps every variable with a $@Role attribute of its own
+attr(exp, "varattrs") <-
+  setNames(rep(list(list(`$@Role` = "0")), length(exp)), names(exp))
 
 # fix for non UTF-8 R (oldrel linux on github atm)
 attr(df_sav, "autoenc") <- FALSE
 attr(df_sav, "doenc") <- FALSE
 attr(df_sav, "ownEnc") <- "UTF-8"
 
+# times are read as text, or hms if the package hms is loaded
+for (nam in c("mt1", "mt2", "t1", "t2", "t3"))
+  exp[[nam]] <- convert_to_time(exp[[nam]])
+
+# time differences are read as difftime
+for (nam in c("dt4", "dt5", "dt6"))
+  exp[[nam]] <- as.difftime(exp[[nam]], units = "secs")
+
+test_that("times are converted", {
+  expect_equal(convert_to_time(c(3723, 105276.58, -61, 0, NA)),
+               c("01:02:03", "29:14:36", "-00:01:01", "00:00:00", NA))
+})
+
 test_that("time dates", {
   expect_equal(exp, df_sav)
+})
+
+test_that("snake_case and dotted names agree", {
+  fl <- system.file("extdata", "electric.sav", package = "readspss")
+  fp <- system.file("extdata", "electric.por", package = "readspss")
+
+  expect_identical(read.sav(fl), read_sav(fl))
+  expect_identical(readspss::read.spss(fl), read_spss(fl))
+  expect_identical(read.por(fp), read_por(fp))
+
+  expect_identical(
+    read.sav(fl, convert.factors = FALSE, use.missings = FALSE,
+             convert.dates = FALSE, fromEncoding = "CP1252"),
+    read_sav(fl, convert_factors = FALSE, use_missings = FALSE,
+             convert_dates = FALSE, from_encoding = "CP1252")
+  )
+})
+
+test_that("text is returned as UTF-8", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(a = c("\u00e4\u00f6\u00fc", "x", "\u20ac"), n = 1:3)
+  attr(dd, "var.label") <- c("\u00e4 label", "n")
+  write_sav(dd, tmp)
+
+  res <- read_sav(tmp)
+  expect_identical(res$a, dd$a)
+  expect_identical(Encoding(res$a[1]), "UTF-8")
+  expect_identical(attr(res, "var.label"), attr(dd, "var.label"))
+
+  # the same bytes read as a single byte encoding
+  res <- read_sav(tmp, from_encoding = "CP1252")
+  expect_false(identical(res$a[1], dd$a[1]))
+})
+
+test_that("data file and variable attributes are read", {
+  fl <- system.file("extdata", "attributes.sav", package = "readspss")
+  d <- read_sav(fl)
+
+  fileattrs <- attr(d, "fileattrs")
+  expect_equal(fileattrs$Attr1, "Value1")
+  expect_equal(fileattrs$SecondAttr, c("123", "456"))
+
+  varattrs <- attr(d, "varattrs")
+  expect_equal(varattrs$x$Notes, "a note about x")
+  expect_equal(varattrs$name$bert, "123")
+})
+
+test_that("attribute values with embedded quotes are not cut short", {
+  fl <- system.file("extdata", "attributes-quoted.sav", package = "readspss")
+  d <- read_sav(fl)
+
+  expect_equal(attr(d, "fileattrs")$Quoted, "decl 'aration'")
+})
+
+test_that("attribute values are returned as UTF-8", {
+  fl <- system.file("extdata", "attributes-quoted.sav", package = "readspss")
+  raw <- readBin(fl, "raw", file.size(fl))
+
+  # declare CP1252 instead of US-ASCII and put CP1252 bytes into a value
+  cc <- grepRaw(writeBin(20127L, raw(), size = 4, endian = "little"), raw,
+                fixed = TRUE)
+  raw[cc + 0:3] <- writeBin(1252L, raw(), size = 4, endian = "little")
+  val <- grepRaw("n10rduEn10rd", raw, fixed = TRUE)
+  raw[val + 0:11] <- as.raw(c(0x4e, 0xf6, 0x72, 0x64, 0xfc, 0xc4, 0xd6, 0xdf,
+                              0x61, 0x62, 0x63, 0x64))
+
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+  writeBin(raw, tmp)
+
+  got <- attr(read_sav(tmp), "fileattrs")$Umlaut
+  expect_equal(Encoding(got), "UTF-8")
+  expect_identical(got, "N\u00f6rd\u00fc\u00c4\u00d6\u00dfabcd")
+})
+
+test_that("variable attributes left behind for a renamed variable are dropped", {
+  fl <- system.file("extdata", "attributes-stale.sav", package = "readspss")
+  d <- read_sav(fl)
+
+  expect_equal(names(d), c("OLDX", "name"))
+
+  varattrs <- attr(d, "varattrs")
+  expect_equal(names(varattrs), "name")
+  expect_equal(varattrs$name$bert, "123")
+})
+
+test_that("rows and variables can be selected", {
+
+  fl <- system.file("extdata", "testdata.sav", package = "readspss")
+  full <- read_sav(fl)
+
+  # generated factor levels depend on the values that are read
+  full <- read_sav(fl, convert_factors = FALSE)
+  nr <- nrow(full)
+  rows <- c(nr, 2, 2, 1, nr + 5)
+
+  expect_equal(nrow(read_sav(fl, select_rows = 0)), 0L)
+  expect_equal(names(read_sav(fl, select_rows = 0)), names(full))
+
+  got <- read_sav(fl, select_rows = rows, convert_factors = FALSE)
+  ex <- full[c(1, 2, nr), ]
+  rownames(got) <- NULL
+  rownames(ex) <- NULL
+  expect_equal(got, ex, ignore_attr = TRUE)
+
+  pos <- c(3, 1, 3)
+  got <- read_sav(fl, select_cols = pos, convert_factors = FALSE)
+  expect_equal(names(got), names(full)[c(1, 3)])
+  expect_equal(got[[1]], full[[1]])
+  expect_equal(nrow(attr(got, "varmatrix")), 2L)
+
+  got <- read_sav(fl, select_cols = names(full)[c(2, 3)], select_rows = 2:3,
+                  convert_factors = FALSE)
+  expect_equal(names(got), names(full)[2:3])
+  expect_equal(got[[1]], full[[2]][2:3])
+
+  got <- read_sav(fl, select_cols = paste(names(full)[2], names(full)[4], sep = ":"),
+                  convert_factors = FALSE)
+  expect_equal(names(got), names(full)[2:4])
+
+  expect_error(read_sav(fl, select_cols = "nope"), "no variable")
+  expect_error(read_sav(fl, select_cols = 1000), "positions")
+  expect_error(read_sav(fl, select_rows = -1), "non negative")
+
+  # the dotted name passes the arguments on
+  expect_equal(read.sav(fl, select_cols = 1:2, select_rows = 1:2),
+               read_sav(fl, select_cols = 1:2, select_rows = 1:2))
+
+  # long strings are one variable, however many parts they have
+  nams <- names(full)
+  ls <- which(nams == "string_500")
+  got <- read_sav(fl, select_cols = "string_500", convert_factors = FALSE)
+  expect_equal(got[[1]], full[[ls]])
+})
+
+test_that("the kind of the missing values is returned", {
+
+  fl <- system.file("extdata", "electric.sav", package = "readspss")
+
+  raw <- read_sav(fl, use_missings = FALSE, convert_factors = FALSE)
+  got <- read_sav(fl, missing_type = TRUE, convert_factors = FALSE)
+
+  mt <- attr(got, "missing")
+  expect_equal(names(mt), names(got))
+  expect_equal(length(mt[[1]]), nrow(got))
+
+  defs <- attr(raw, "missings")
+  vm <- attr(raw, "varmatrix")
+  col <- which(vm[, 3] != 0)[1]
+  vals <- defs[[1]][-1]
+
+  expect_equal(which(!is.na(mt[[col]])), which(raw[[col]] %in% vals))
+  expect_equal(mt[[col]][!is.na(mt[[col]])],
+               match(raw[[col]], vals)[!is.na(mt[[col]])])
+  expect_equal(is.na(got[[col]]), !is.na(mt[[col]]) | is.na(raw[[col]]))
+
+  # the values stay if they are not converted
+  got <- read_sav(fl, missing_type = TRUE, use_missings = FALSE,
+                  convert_factors = FALSE)
+  expect_equal(got[[col]], raw[[col]])
+  expect_equal(which(!is.na(attr(got, "missing")[[col]])),
+               which(raw[[col]] %in% vals))
+
+  # the ranges and discrete values of the writer
+  d <- data.frame(x = c(1, 2, 3, 4, 5, NA))
+  tmp <- tempfile(fileext = ".sav")
+  write_sav(d, tmp, missings = list(x = list(range = c(4, 5), value = 2)))
+  got <- read_sav(tmp, missing_type = TRUE)
+  expect_equal(attr(got, "missing")$x, c(NA, 1L, NA, 4L, 4L, 0L))
+  expect_equal(got$x, c(1, NA, 3, NA, NA, NA))
+
+  expect_null(attr(read_sav(fl), "missing", exact = TRUE))
+})
+
+test_that("single byte code pages are converted without iconv", {
+
+  tmp <- tempfile(fileext = ".sav")
+  write.sav(data.frame(s = c("abcd", "wxyz"), stringsAsFactors = FALSE), tmp,
+            compress = FALSE)
+
+  raw <- readBin(tmp, "raw", file.size(tmp))
+
+  # character code in the machine integer info record: type 7, subtype 3,
+  # size 4 and 8 values
+  head <- writeBin(c(7L, 3L, 4L, 8L), raw())
+  cand <- which(raw == head[1])
+  rec <- cand[vapply(cand, function(i) {
+    i + 11 <= length(raw) && all(raw[i + 0:11] == head[1:12])
+  }, NA)][1]
+
+  pos <- rec + 16 + 28
+  raw[pos + 0:3] <- writeBin(874L, raw())
+
+  at <- which(raw == charToRaw("a"))
+  at <- at[vapply(at, function(i) {
+    all(raw[i + 0:3] == charToRaw("abcd"))
+  }, NA)][1]
+  raw[at + 0:3] <- as.raw(c(0xA1, 0xA2, 0xE0, 0x41))
+
+  tmp2 <- tempfile(fileext = ".sav")
+  writeBin(raw, tmp2)
+
+  got <- read.sav(tmp2)
+  expect_equal(utf8ToInt(got$s[1]), c(0x0E01L, 0x0E02L, 0x0E40L, 0x41L))
+  expect_equal(got$s[2], "wxyz")
 })

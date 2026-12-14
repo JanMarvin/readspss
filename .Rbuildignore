@@ -18,3 +18,4 @@
 .*\.dll
 .*\.o
 .*\.a
+^tools/spss-writer-notes\.md$

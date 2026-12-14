@@ -8,16 +8,24 @@
 #include <unordered_set>
 #include "swap_endian.h"
 
+// std::isspace is locale dependent for bytes outside the ASCII range, and on
+// some platforms classifies a byte of a multibyte encoding as whitespace
+// (e.g. 0xA0, the second byte of some CP932 characters). Only ASCII bytes
+// are treated as whitespace here.
+inline bool is_ascii_space(unsigned char ch) {
+  return ch < 0x80 && std::isspace(ch) != 0;
+}
+
 inline void rtrim(std::string& s) {
   s.erase(std::find_if(s.rbegin(), s.rend(),
-                       [](unsigned char ch) { return !std::isspace(ch); }).base(),
+                       [](unsigned char ch) { return !is_ascii_space(ch); }).base(),
                        s.end());
 }
 
 inline void trim(std::string& s) {
     // Trim leading spaces
     s.erase(s.begin(), std::find_if(s.begin(), s.end(),
-                                    [](unsigned char ch) { return !std::isspace(ch); }));
+                                    [](unsigned char ch) { return !is_ascii_space(ch); }));
     // Trim trailing spaces
     rtrim(s);
 }
@@ -51,18 +59,6 @@ inline std::vector<std::string> split(
   return result;
 }
 
-struct info_t {
-  Rcpp::IntegerVector vtyp;
-  Rcpp::IntegerVector cc;
-  Rcpp::IntegerVector itc;
-  Rcpp::IntegerVector vartypes;
-  Rcpp::IntegerVector vartyp;
-  Rcpp::CharacterVector nvarnames;
-  Rcpp::CharacterVector label;
-  Rcpp::IntegerVector haslabel;
-  Rcpp::List labtab;
-  Rcpp::IntegerVector disppar;
-};
 
 template <typename T>
 T readbin( T t , std::istream& sav, bool swapit)
@@ -84,6 +80,34 @@ inline const std::string codepage(int32_t cp) {
   std::string res;
 
   switch(cp) {
+  case 2:  // supposed to be ASCII, but files with 8 bit characters exist
+  case 3:
+    res = "CP1252";
+    break;
+  case 4:
+    res = "CP932";
+    break;
+  case 437:
+    res = "CP437";
+    break;
+  case 850:
+    res = "CP850";
+    break;
+  case 852:
+    res = "CP852";
+    break;
+  case 866:
+    res = "CP866";
+    break;
+  case 932:
+    res = "CP932";
+    break;
+  case 949:
+    res = "CP949";
+    break;
+  case 950:
+    res = "BIG5";
+    break;
   case 874:
     res = "CP874";
     break;
@@ -153,6 +177,21 @@ inline const std::string codepage(int32_t cp) {
   case 28594:
     res = "latin4";
     break;
+  case 28595:
+    res = "ISO-8859-5";
+    break;
+  case 28596:
+    res = "ISO-8859-6";
+    break;
+  case 28597:
+    res = "ISO-8859-7";
+    break;
+  case 28598:
+    res = "ISO-8859-8";
+    break;
+  case 28599:
+    res = "ISO-8859-9";
+    break;
   case 28605:
     res = "latin-9";
     break;
@@ -161,6 +200,15 @@ inline const std::string codepage(int32_t cp) {
     break;
   case 51932:
     res = "euc-jp";
+    break;
+  case 51936:
+    res = "GBK";
+    break;
+  case 51949:
+    res = "EUC-KR";
+    break;
+  case 54936:
+    res = "GB18030";
     break;
   case 65001:
     res = "UTF-8";
@@ -175,7 +223,7 @@ template <typename T>
 inline std::string readstring(std::string &mystring, T& sav)
 {
 
-  if (!sav.read(&mystring[0], mystring.size()))
+  if (!sav.read(&mystring[0], static_cast<std::streamsize>(mystring.size())))
     Rcpp::stop("char: a binary read error occurred");
 
   return(mystring);
@@ -387,6 +435,18 @@ inline std::string pfnum(double x)
     x = -x;
   }
 
+  // integers are written as exact base 30 digits. Scaling them by a power of
+  // 30 is inexact (99 / 30 is not 3.3), 99 would be read back as 98.999...
+  if (x == floor(x) && x < 9007199254740992.0) {
+    uint64_t n = static_cast<uint64_t>(x);
+    std::string digits;
+    while (n > 0) {
+      digits.insert(digits.begin(), DIG30[n % 30]);
+      n /= 30;
+    }
+    return val_s + digits;
+  }
+
   e = floor(log(x) / log(30.0));
   b = x / pow(30.0, e);
   c = floor(b);
@@ -461,7 +521,8 @@ inline T Riconv(T &mystring, std::string &encStr) {
     Rcpp::Function iconv(base.get("iconv"));
 
     mystring = Rcpp::as<T>(
-      iconv(mystring, Rcpp::Named("from", encStr), Rcpp::Named("to",""))
+      iconv(mystring, Rcpp::Named("from", encStr), Rcpp::Named("to",""),
+            Rcpp::Named("sub", "byte"))
     );
   }
 
@@ -469,22 +530,40 @@ inline T Riconv(T &mystring, std::string &encStr) {
 
 }
 
+// converts mystring (a std::string or a Rcpp::CharacterVector) from the
+// session's encoding to encStr. A character that has no representation in
+// encStr is replaced by the hex codes of its bytes in the source encoding,
+// instead of silently dropping it or turning the whole string into NA.
+// lossy is set to true if any such replacement happened; it is not reset,
+// so the same flag can be reused across several calls to get one summary.
 template <typename T>
-inline T Riconv2(T &mystring, std::string &encStr) {
+inline T Riconv2(T const &mystring, std::string const &encStr, bool &lossy) {
 
-  std::string empty = "";
+  if (encStr.empty())
+    return mystring;
 
-  if (encStr.compare(empty) != 0) {
+  Rcpp::Environment base("package:base");
+  Rcpp::Function iconv(base.get("iconv"));
+  Rcpp::Function enc2utf8(base.get("enc2utf8"));
 
-    Rcpp::Environment base("package:base");
-    Rcpp::Function iconv(base.get("iconv"));
+  // a genuinely missing string stays NA after conversion regardless of sub;
+  // that is not a lossy replacement and must not be counted as one.
+  Rcpp::CharacterVector const orig = Rcpp::wrap(mystring);
 
-    mystring = Rcpp::as<T>(
-      iconv(mystring, Rcpp::Named("from", ""), Rcpp::Named("to",encStr))
-    );
-  }
+  Rcpp::CharacterVector const utf8 = enc2utf8(mystring);
 
-  return(mystring);
+  Rcpp::CharacterVector const exact = iconv(utf8, Rcpp::Named("from", "UTF-8"),
+                                            Rcpp::Named("to", encStr),
+                                            Rcpp::Named("sub", Rcpp::CharacterVector::create(NA_STRING)));
+
+  for (R_xlen_t i = 0; !lossy && i < exact.size(); ++i)
+    lossy = !Rcpp::CharacterVector::is_na(orig[i]) &&
+      Rcpp::CharacterVector::is_na(exact[i]);
+
+  return Rcpp::as<T>(
+    iconv(utf8, Rcpp::Named("from", "UTF-8"), Rcpp::Named("to", encStr),
+          Rcpp::Named("sub", "byte"))
+  );
 
 }
 
@@ -508,7 +587,7 @@ inline void writestr(std::string val_s, int32_t len, std::fstream& sav)
   val_stream << std::left << std::setw(len) << std::setfill(' ') << val_s;
   std::string val_strl = val_stream.str();
 
-  sav.write(val_strl.c_str(),val_strl.length());
+  sav.write(val_strl.c_str(), static_cast<std::streamsize>(val_strl.length()));
 
 }
 

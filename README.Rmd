@@ -16,9 +16,9 @@ library(readspss)
 
 
 R package using Rcpp to parse an SPSS file into a data.frame(). Currently 
-`read.sav` and `read.por` are the main functions and feature of this package.
-Writing of SPSS files is provided by `write.por` and `write.sav`. Writing is
-limited to uncompressed por and sav files and to compressed sav file.
+`read_sav` and `read_por` are the main functions and feature of this package.
+Writing of SPSS files is provided by `write_por` and `write_sav`. Writing is
+available for por, sav and zsav files.
 
 It works. Its read function is extensively tested on approximately 600+ 
 sav-files and ~100 por-files. The code is maturing and is frequently tested. The
@@ -26,16 +26,16 @@ read functions imports everything into a data frame. Including long strings and
 labels. Various features such as importing of value label or missings are tested
 and are working as intended.
 
-The package features reading of
+The package reads
 
 * sav files,
 * zsav files,
 * encrypted sav files and
 * por files
 
-and (experimental) writing support of (un)compressed
+and writes
 
-* sav files and
+* sav files,
 * zsav files and
 * por files.
 
@@ -55,9 +55,14 @@ the data label, documentation, date and timestamp.
 
 Reading of sav and por files is considered feature complete.
 
-Writing of (un)compressed sav and por files is implemented and considered 
-working. Unsupported features are reading and writing of dates (might no
-longer be true) and writing of long strings.
+Writing of (un)compressed sav, zsav and por files is implemented and considered
+working. Strings of up to 32767 bytes, labels, user defined missing values,
+dates and date times are written. Files written by `write_sav` and `write_por`
+were opened and saved again in SPSS (see `tools/spss-writer-notes.md`).
+
+Functions come in snake case (`read_sav()`) and in the dotted legacy spelling
+(`read.sav()`). `read_sav()` can read selected rows and columns only with
+`select_rows` and `select_cols`.
 
 ## Installation
 
@@ -81,8 +86,8 @@ install.packages('readspss')
 fls <- system.file("extdata", "electric.sav", package = "readspss")
 flp <- system.file("extdata", "electric.por", package = "readspss")
 
-df_s <- read.sav(fls)
-df_p <- read.por(flp)
+df_s <- read_sav(fls)
+df_p <- read_por(flp)
 
 all.equal(df_s, df_p, check.attributes = FALSE)
 ```

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018 Jan Marvin Garbuszus
+ * Copyright (C) 2018-2026 Jan Marvin Garbuszus
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -19,6 +19,7 @@
 #define READSAV_H
 
 Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr,
-             std::string const ownEnc);
+             std::string const ownEnc, Rcpp::NumericVector selrows,
+             Rcpp::IntegerVector selfields);
 
 #endif

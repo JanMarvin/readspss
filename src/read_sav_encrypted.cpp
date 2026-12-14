@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Jan Marvin Garbuszus
+ * Copyright (C) 2018-2026 Jan Marvin Garbuszus
  * Copyright (c) 2013 Ben Pfaff
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -29,10 +29,12 @@
 
 #include "spss.h"
 #include "read_sav_encrypted.h"
+#include "spss_password_decode.h"
 #include "readsav.h"
 
 
-int32_t encryptfile (const char * filePath, std::string &outpath, std::string pass)
+int32_t encryptfile (const char * filePath, std::string const &outpath,
+                     std::string pass)
 {
   uint8_t inblock[36];
   char pw[11];
@@ -74,9 +76,10 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
       sav.seekg(36, std::ios_base::beg);
     }
 
-    // file is written into a temp file
-    const std::string tempstr = ".readspss_enc_tmp_file";
-    std::fstream outfile (tempstr, std::ios::out | std::ios::binary);
+    // the decrypted file is written to a file in the session temp directory
+    std::fstream outfile (outpath, std::ios::out | std::ios::binary);
+    if (!outfile.is_open())
+      Rcpp::stop("Could not open the temporary file %s.", outpath);
 
     /* Decrypt entire input. */
     while (sav.read ((char*)inblock, 16))
@@ -89,9 +92,6 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
       outfile.write((char *)(&outblock[0]), 16);
     }
     outfile.close();
-
-    // this is returned as this file is read
-    outpath = tempstr;
 
     return 0;
 
@@ -109,6 +109,9 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
 //' @param encStr encoding string
 //' @param ownEnc encoding provided by localeToCharset
 //' @param pass passkey required for encoding
+//' @param selrows sorted zero based rows to read, all if empty
+//' @param selfields zero based variables to read, all if empty
+//' @param tempPath path of the file the decrypted data is written to
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -116,14 +119,17 @@ int32_t encryptfile (const char * filePath, std::string &outpath, std::string pa
 Rcpp::List readencrypted(const char * filePath, const bool debug,
                          std::string encStr,
                          std::string const ownEnc,
-                         std::string const pass) {
+                         std::string const pass,
+                         Rcpp::NumericVector selrows,
+                         Rcpp::IntegerVector selfields,
+                         std::string const tempPath) {
 
-  std::string outPath;
+  std::string const outPath = tempPath;
   Rcpp::List df;
 
   // encrypt the sav-file
   if (encryptfile(filePath, outPath, pass) == 0) {
-    df = readsav(outPath.c_str(), debug, encStr, ownEnc);
+    df = readsav(outPath.c_str(), debug, encStr, ownEnc, selrows, selfields);
 
     // remove encrypted sav-file
     std::remove(outPath.c_str());

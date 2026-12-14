@@ -30,11 +30,14 @@ fast_factor <- function(x, y) {
 #' @param encStr encoding string
 #' @param ownEnc encoding provided by localeToCharset
 #' @param pass passkey required for encoding
+#' @param selrows sorted zero based rows to read, all if empty
+#' @param selfields zero based variables to read, all if empty
+#' @param tempPath path of the file the decrypted data is written to
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readencrypted <- function(filePath, debug, encStr, ownEnc, pass) {
-    .Call(`_readspss_readencrypted`, filePath, debug, encStr, ownEnc, pass)
+readencrypted <- function(filePath, debug, encStr, ownEnc, pass, selrows, selfields, tempPath) {
+    .Call(`_readspss_readencrypted`, filePath, debug, encStr, ownEnc, pass, selrows, selfields, tempPath)
 }
 
 #' Reads the binary SPSS file
@@ -56,35 +59,52 @@ readpor <- function(filePath, debug, encStr, override) {
 #' @param debug print debug information
 #' @param encStr encoding string
 #' @param ownEnc encoding provided by localeToCharset
+#' @param selrows sorted zero based rows to read, all if empty
+#' @param selfields zero based variables to read, all if empty
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readsav <- function(filePath, debug, encStr, ownEnc) {
-    .Call(`_readspss_readsav`, filePath, debug, encStr, ownEnc)
+readsav <- function(filePath, debug, encStr, ownEnc, selrows, selfields) {
+    .Call(`_readspss_readsav`, filePath, debug, encStr, ownEnc, selrows, selfields)
+}
+
+#' Write an encrypted SPSS file
+#'
+#' @param plainPath path of the unencrypted file to wrap and encrypt
+#' @param filePath path the encrypted file is written to
+#' @param pass the password the file is encrypted with
+#' @import Rcpp
+#' @keywords internal
+#' @noRd
+writeencrypted <- function(plainPath, filePath, pass) {
+    invisible(.Call(`_readspss_writeencrypted`, plainPath, filePath, pass))
 }
 
 #' writes the binary SPSS file
 #'
 #' @param filePath The full systempath to the dta file you want to import.
 #' @param dat the data frame
+#' @param debug print the records while they are written
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-writepor <- function(filePath, dat) {
-    invisible(.Call(`_readspss_writepor`, filePath, dat))
+writepor <- function(filePath, dat, debug) {
+    invisible(.Call(`_readspss_writepor`, filePath, dat, debug))
 }
 
 #' writes the binary SPSS file
 #'
-#' @param filePath The full systempath to the dta file you want to import.
+#' @param filePath The full systempath to the sav file.
 #' @param dat the data frame
+#' @param info a list describing the fields of the file
 #' @param compress the file
 #' @param debug print debug information
 #' @param is_zsav write zsav
+#' @param tempPath path of a temporary file used for zsav files
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-writesav <- function(filePath, dat, compress, debug, is_zsav) {
-    invisible(.Call(`_readspss_writesav`, filePath, dat, compress, debug, is_zsav))
+writesav <- function(filePath, dat, info, compress, debug, is_zsav, tempPath, big_endian) {
+    invisible(.Call(`_readspss_writesav`, filePath, dat, info, compress, debug, is_zsav, tempPath, big_endian))
 }
 

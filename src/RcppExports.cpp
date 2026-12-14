@@ -34,8 +34,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readencrypted
-Rcpp::List readencrypted(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, std::string const pass);
-RcppExport SEXP _readspss_readencrypted(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP passSEXP) {
+Rcpp::List readencrypted(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, std::string const pass, Rcpp::NumericVector selrows, Rcpp::IntegerVector selfields, std::string const tempPath);
+RcppExport SEXP _readspss_readencrypted(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP passSEXP, SEXP selrowsSEXP, SEXP selfieldsSEXP, SEXP tempPathSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -44,7 +44,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type encStr(encStrSEXP);
     Rcpp::traits::input_parameter< std::string const >::type ownEnc(ownEncSEXP);
     Rcpp::traits::input_parameter< std::string const >::type pass(passSEXP);
-    rcpp_result_gen = Rcpp::wrap(readencrypted(filePath, debug, encStr, ownEnc, pass));
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type selrows(selrowsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type selfields(selfieldsSEXP);
+    Rcpp::traits::input_parameter< std::string const >::type tempPath(tempPathSEXP);
+    rcpp_result_gen = Rcpp::wrap(readencrypted(filePath, debug, encStr, ownEnc, pass, selrows, selfields, tempPath));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -63,8 +66,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readsav
-Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc);
-RcppExport SEXP _readspss_readsav(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP) {
+Rcpp::List readsav(const char * filePath, const bool debug, std::string encStr, std::string const ownEnc, Rcpp::NumericVector selrows, Rcpp::IntegerVector selfields);
+RcppExport SEXP _readspss_readsav(SEXP filePathSEXP, SEXP debugSEXP, SEXP encStrSEXP, SEXP ownEncSEXP, SEXP selrowsSEXP, SEXP selfieldsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -72,32 +75,50 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type debug(debugSEXP);
     Rcpp::traits::input_parameter< std::string >::type encStr(encStrSEXP);
     Rcpp::traits::input_parameter< std::string const >::type ownEnc(ownEncSEXP);
-    rcpp_result_gen = Rcpp::wrap(readsav(filePath, debug, encStr, ownEnc));
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type selrows(selrowsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type selfields(selfieldsSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsav(filePath, debug, encStr, ownEnc, selrows, selfields));
     return rcpp_result_gen;
 END_RCPP
 }
+// writeencrypted
+void writeencrypted(const char * plainPath, const char * filePath, std::string pass);
+RcppExport SEXP _readspss_writeencrypted(SEXP plainPathSEXP, SEXP filePathSEXP, SEXP passSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const char * >::type plainPath(plainPathSEXP);
+    Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< std::string >::type pass(passSEXP);
+    writeencrypted(plainPath, filePath, pass);
+    return R_NilValue;
+END_RCPP
+}
 // writepor
-void writepor(const char * filePath, Rcpp::DataFrame dat);
-RcppExport SEXP _readspss_writepor(SEXP filePathSEXP, SEXP datSEXP) {
+void writepor(const char * filePath, Rcpp::DataFrame dat, const bool debug);
+RcppExport SEXP _readspss_writepor(SEXP filePathSEXP, SEXP datSEXP, SEXP debugSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type dat(datSEXP);
-    writepor(filePath, dat);
+    Rcpp::traits::input_parameter< const bool >::type debug(debugSEXP);
+    writepor(filePath, dat, debug);
     return R_NilValue;
 END_RCPP
 }
 // writesav
-void writesav(const char * filePath, Rcpp::DataFrame dat, uint8_t compress, bool debug, bool is_zsav);
-RcppExport SEXP _readspss_writesav(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP is_zsavSEXP) {
+void writesav(const char * filePath, Rcpp::DataFrame dat, Rcpp::List info, uint8_t compress, bool debug, bool is_zsav, const char * tempPath, bool big_endian);
+RcppExport SEXP _readspss_writesav(SEXP filePathSEXP, SEXP datSEXP, SEXP infoSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP is_zsavSEXP, SEXP tempPathSEXP, SEXP big_endianSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type dat(datSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type info(infoSEXP);
     Rcpp::traits::input_parameter< uint8_t >::type compress(compressSEXP);
     Rcpp::traits::input_parameter< bool >::type debug(debugSEXP);
     Rcpp::traits::input_parameter< bool >::type is_zsav(is_zsavSEXP);
-    writesav(filePath, dat, compress, debug, is_zsav);
+    Rcpp::traits::input_parameter< const char * >::type tempPath(tempPathSEXP);
+    Rcpp::traits::input_parameter< bool >::type big_endian(big_endianSEXP);
+    writesav(filePath, dat, info, compress, debug, is_zsav, tempPath, big_endian);
     return R_NilValue;
 END_RCPP
 }
@@ -105,11 +126,12 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_readspss_boost_split", (DL_FUNC) &_readspss_boost_split, 1},
     {"_readspss_fast_factor", (DL_FUNC) &_readspss_fast_factor, 2},
-    {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 5},
+    {"_readspss_readencrypted", (DL_FUNC) &_readspss_readencrypted, 8},
     {"_readspss_readpor", (DL_FUNC) &_readspss_readpor, 4},
-    {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 4},
-    {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 2},
-    {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 5},
+    {"_readspss_readsav", (DL_FUNC) &_readspss_readsav, 6},
+    {"_readspss_writeencrypted", (DL_FUNC) &_readspss_writeencrypted, 3},
+    {"_readspss_writepor", (DL_FUNC) &_readspss_writepor, 3},
+    {"_readspss_writesav", (DL_FUNC) &_readspss_writesav, 8},
     {NULL, NULL, 0}
 };
 

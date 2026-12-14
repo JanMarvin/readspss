@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2019-2025 Jan Marvin Garbuszus
+ * Copyright (C) 2019-2026 Jan Marvin Garbuszus
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -42,56 +42,59 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
 
     // temporary sav file to be removed afterwards
     tmp.seekg(0, std::ios_base::beg);
-    size_t curpos = tmp.tellg();
+    size_t curpos = static_cast<size_t>(tmp.tellg());
     tmp.seekg(0, std::ios_base::end);
-    size_t savlen = tmp.tellg();
+    size_t savlen = static_cast<size_t>(tmp.tellg());
     tmp.seekg(0, std::ios_base::beg);
 
     int64_t bias = -100, zero = 0;
     int32_t block_size = 4190208; // bytes
     int32_t n_blocks = static_cast<int32_t>(ceil((double)savlen/block_size));
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << savlen << " " << curpos << " " << n_blocks << std::endl;
+    // #nocov end
 
     int64_t uncompr_ofs = 0, compr_ofs = 0;
     int32_t uncompr_size = block_size, compr_size = static_cast<int32_t>(compressBound(static_cast<uLong>(uncompr_size)));
 
-    std::vector<int64_t> u_ofs(n_blocks), c_ofs(n_blocks);
-    std::vector<int32_t> u_size(n_blocks), c_size(n_blocks);
+    size_t const nb = static_cast<size_t>(n_blocks);
+    std::vector<int64_t> u_ofs(nb), c_ofs(nb);
+    std::vector<int32_t> u_size(nb), c_size(nb);
 
     // zlib header
 
     // write zheader will be replaced with  actual values once they are
     // known after writing the entire file.
-    zhead_ofs = sav.tellg(); // is initial u_ofs
+    zhead_ofs = static_cast<uint64_t>(sav.tellg()); // is initial u_ofs
 
     writebin(zhead_ofs, sav, swapit);
     writebin(ztail_ofs, sav, swapit);
     writebin(ztail_len, sav, swapit);
 
     // compress sav
-    for (int32_t i = 0; i < n_blocks; ++i) {
+    for (size_t i = 0; i < nb; ++i) {
 
       // modify chunk size for last chunk
-      if (i == (n_blocks-1)) {
-        int64_t len = savlen - (block_size * (n_blocks -1));
+      if (i == (nb - 1)) {
+        int64_t len = static_cast<int64_t>(savlen) - (static_cast<int64_t>(block_size) * (n_blocks - 1));
 
         uncompr_size = static_cast<int32_t>(len);
         compr_size = static_cast<int32_t>(compressBound(static_cast<uLong>(uncompr_size)));
       }
 
-      uncompr_ofs = zhead_ofs;
+      uncompr_ofs = static_cast<int64_t>(zhead_ofs);
       if (i > 0) uncompr_ofs = u_ofs[i-1] + u_size[i-1];
-      compr_ofs = sav.tellg();
+      compr_ofs = static_cast<int64_t>(sav.tellg());
 
       int32_t status = 0;
-      uLong uncompr_block_len = uncompr_size;
-      uLong compr_block_len   = compr_size;
+      uLong uncompr_block_len = static_cast<uLong>(uncompr_size);
+      uLong compr_block_len   = static_cast<uLong>(compr_size);
 
       // Bytef is unsigned char *
-      std::vector<unsigned char> uncompr_block(uncompr_size);
-      std::vector<unsigned char> compr_block(compr_size);
+      std::vector<unsigned char> uncompr_block(static_cast<size_t>(uncompr_size));
+      std::vector<unsigned char> compr_block(static_cast<size_t>(compr_size));
 
       // read the uncompr data part
       tmp.read((char*)(&uncompr_block[0]), uncompr_size);
@@ -104,11 +107,13 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
       if (status != Z_OK) Rcpp::stop("compression failed.");
 
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << "uncompressed: " << uncompr_block_len <<
           "\ncompressed: " << compr_block_len << std::endl;
+      // #nocov end
 
-      sav.write((char *)(&compr_block[0]), compr_block_len);
+      sav.write((char *)(&compr_block[0]), static_cast<std::streamsize>(compr_block_len));
 
       // export
       u_ofs[i] = uncompr_ofs;
@@ -119,7 +124,7 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
 
     // zlib trailer
 
-    ztail_ofs = sav.tellg();
+    ztail_ofs = static_cast<uint64_t>(sav.tellg());
 
     writebin(bias, sav, swapit);
     writebin(zero, sav, swapit);
@@ -127,7 +132,7 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
     writebin(n_blocks, sav, swapit);
 
     // write uncompr and compr ofset and size
-    for (int32_t i = 0; i < n_blocks; ++i) {
+    for (size_t i = 0; i < nb; ++i) {
       writebin(u_ofs[i], sav, swapit);
       writebin(c_ofs[i], sav, swapit);
       writebin(u_size[i], sav, swapit);
@@ -135,21 +140,23 @@ void write_sav_compress (std::fstream& sav, const std::string tempstr,
     }
 
     /* get ztail_len */
-    uint64_t ztail_end = sav.tellg();
+    uint64_t ztail_end = static_cast<uint64_t>(sav.tellg());
     ztail_len = ztail_end - ztail_ofs;
 
     /* write ztail_ofs and ztail_len */
-    sav.seekg(zhead_ofs, sav.beg);
+    sav.seekg(static_cast<std::streamoff>(zhead_ofs), sav.beg);
     writebin(zhead_ofs, sav, swapit);
     writebin(ztail_ofs, sav, swapit);
     writebin(ztail_len, sav, swapit);
 
 
+    // #nocov start
     if(debug) {
       Rcpp::Rcout << "zhead_ofs " << zhead_ofs << "\n" <<
         "ztail_ofs " << ztail_ofs << "\n" <<
           "ztail_len " << ztail_len << "\n" << std::endl;
     }
+    // #nocov end
 
     tmp.close();
 

@@ -4,14 +4,14 @@
 # @param encoding encoding to be used.
 # @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 # @author Sebastian Jeworutzki \email{sebastian.jeworutzki@@ruhr-uni-bochum.de}
-read.encoding <- function(x, fromEncoding, encoding) {
+read.encoding <- function(x, from_encoding, encoding) {
 
   # avoid iconv errors
-  if (!is.na(fromEncoding) && is.na(encoding))
-    encoding <- fromEncoding
+  if (!is.na(from_encoding) && is.na(encoding))
+    encoding <- from_encoding
 
   iconv(x,
-        from = fromEncoding,
+        from = from_encoding,
         to = encoding,
         sub = "byte")
 }
@@ -37,18 +37,4 @@ get.filepath <- function(path = "") {
   }
 
   filepath
-}
-
-#' Check if numeric vector can be expressed as integer vector
-#'
-#' Compression can reduce numeric vectors as integers if the vector does only
-#' contain integer type data. Same goes for logical values.
-#'
-#' @param x vector of data frame
-#' @keywords internal
-#' @noRd
-saveToExport <- function(x) {
-  isTRUE(all.equal(x, as.integer(x))) |
-    isTRUE(is.factor(x)) |
-    isTRUE(is.logical(x))
 }

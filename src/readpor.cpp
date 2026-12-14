@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Jan Marvin Garbuszus
+ * Copyright (C) 2018-2026 Jan Marvin Garbuszus
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -95,7 +95,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     std::vector<std::string> weightvars;
 
 
-    std::string unkstr (1, '\0');
+    std::string unkstr (static_cast<size_t>(1), '\0');
 
 
     Rcpp::NumericVector fmt_print_write(6);
@@ -106,7 +106,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     // EBCDIC, 7-bit ASCII, CDC 6-bit ASCII, 6-bit ASCII, Honeywell 6-bit
     // ASCII
 
-    std::string spss (200, '\0');
+    std::string spss (static_cast<size_t>(200), '\0');
     spss = readstring(spss, por);
 
     if (!override) {
@@ -124,52 +124,41 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     por.seekg(3, std::ios::cur);
 
     // Digits 0 - 9
-    std::string digits (10, '\0');
+    std::string digits (static_cast<size_t>(10), '\0');
     digits = readstring(digits, por);
 
-    if (debug)
-      Rcpp::Rcout << "digits: " << digits << std::endl;
-
     // Capitals
-    std::string capitals (26, '\0');
+    std::string capitals (static_cast<size_t>(26), '\0');
     capitals = readstring(capitals, por);
 
-    if (debug)
-      Rcpp::Rcout << "capitals: " << capitals << std::endl;
-
     // lowercase
-    std::string lower (26, '\0');
+    std::string lower (static_cast<size_t>(26), '\0');
     lower = readstring(lower, por);
 
-    if (debug)
-      Rcpp::Rcout << "lower: " << lower << std::endl;
-
     // random
-    std::string random (61, '\0');
+    std::string random (static_cast<size_t>(61), '\0');
     random = readstring(random, por);
 
-    if (debug)
-      Rcpp::Rcout << "random: " << random << std::endl;
-
     // Reserved
-    std::string reserved (69, '\0');
+    std::string reserved (static_cast<size_t>(69), '\0');
     reserved = readstring(reserved, por);
 
     // tag
-    std::string tag (8, '\0');
+    std::string tag (static_cast<size_t>(8), '\0');
     tag = readstring(tag, por);
 
+    // #nocov start
     if (debug)
-      Rcpp::Rcout << "tag: " << tag << std::endl;
-
-    if (debug)
-      Rcpp::Rcout << "Pos: " << por.tellg() << std::endl;
+      Rcpp::Rcout << tfm::format("header at 0: %s, tag %s, character set %s %s "
+                                 "%s %s\n", spss.substr(0, 20), tag, digits,
+                                 capitals, lower, random);
+    // #nocov end
 
     // end of header -----------------------------------------------------------
 
 
     // version and date record
-    std::string vers (1, '\0');
+    std::string vers (static_cast<size_t>(1), '\0');
     vers = readstring(vers, por);
 
     // filedate is yyyymmdd should be 8
@@ -181,7 +170,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     if (std::stoi(filedatelen) < 0 || static_cast<size_t>(std::stoi(filedatelen)) > file.size())
       Rcpp::stop("Invalid string length in portable file.");
 
-    std::string filedate (std::stoi(filedatelen), '\0');
+    std::string filedate (static_cast<size_t>(std::stoi(filedatelen)), '\0');
     filedate = readstring(filedate, por);
     fdate.push_back(filedate);
 
@@ -192,16 +181,20 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     if (std::stoi(filetimelen) < 0 || static_cast<size_t>(std::stoi(filetimelen)) > file.size())
       Rcpp::stop("Invalid string length in portable file.");
 
-    std::string filetime (std::stoi(filetimelen), '\0');
+    std::string filetime (static_cast<size_t>(std::stoi(filetimelen)), '\0');
     filetime = readstring(filetime, por);
     ftime.push_back(filetime);
 
 
+    // #nocov start
     if (debug)
-      Rcpp::Rcout << vers << " " << filedate << " " << filetime << std::endl;
+      Rcpp::Rcout << tfm::format("version record at %d: version %s, created %s "
+                                 "%s\n", static_cast<int64_t>(por.tellg()),
+                                 vers, filedate, filetime);
+    // #nocov end
 
 
-    std::string varrec (1, '\0');
+    std::string varrec (static_cast<size_t>(1), '\0');
 
     // 1 : identification record
     varrec = readstring(varrec, por);
@@ -213,14 +206,16 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     // strtoi as in R
     if (b30int(prodlen) < 0 || static_cast<size_t>(b30int(prodlen)) > file.size())
       Rcpp::stop("Invalid string length in portable file.");
-    std::string prod ( b30int(prodlen), '\0');
+    std::string prod ( static_cast<size_t>(b30int(prodlen)), '\0');
     prod = readstring(prod, por);
 
     file_info.push_back(prod);
 
 
+    // #nocov start
     if (debug)
-      Rcpp::Rcout << prod << std::endl;
+      Rcpp::Rcout << tfm::format("record 1: product \"%s\"\n", prod);
+    // #nocov end
 
     // optional
     // 2 or 3 : author and extra record
@@ -237,13 +232,15 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // author name
       if (b30int(authorlen) < 0 || static_cast<size_t>(b30int(authorlen)) > file.size())
         Rcpp::stop("Invalid string length in portable file.");
-      std::string author ( b30int(authorlen), '\0');
+      std::string author ( static_cast<size_t>(b30int(authorlen)), '\0');
       author = readstring(author, por);
 
       file_info.push_back(author);
 
+      // #nocov start
       if (debug)
-        Rcpp::Rcout << author << std::endl;
+        Rcpp::Rcout << tfm::format("record 2: author \"%s\"\n", author);
+      // #nocov end
 
       varrec = readstring(varrec, por);
     }
@@ -258,13 +255,15 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // extra information
       if (b30int(extralen) < 0 || static_cast<size_t>(b30int(extralen)) > file.size())
         Rcpp::stop("Invalid string length in portable file.");
-      std::string extra ( b30int(extralen), '\0');
+      std::string extra ( static_cast<size_t>(b30int(extralen)), '\0');
       extra = readstring(extra, por);
 
       file_info.push_back(extra);
 
+      // #nocov start
       if (debug)
-        Rcpp::Rcout << extra << std::endl;
+        Rcpp::Rcout << tfm::format("record 3: extra \"%s\"\n", extra);
+      // #nocov end
 
       varrec = readstring(varrec, por);
     }
@@ -284,8 +283,10 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         vars = b30int(varsize);
 
+        // #nocov start
         if (debug)
-          Rprintf("varsize: %d\n", vars);
+          Rcpp::Rcout << tfm::format("record 4: %d variables\n", vars);
+        // #nocov end
 
         varrec = readstring(varrec, por);
       }
@@ -294,12 +295,14 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // 5 : precision record
       if (varrec.compare("5") == 0) {
 
-        if (debug)
-          Rcpp::Rcout << "--- 5 ---" << std::endl;
-
         std::string prec;
         prec = readtostring(por);
         prec = b30str(prec);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 5: precision %s\n", prec);
+        // #nocov end
 
         varrec = readstring(varrec, por);
 
@@ -308,9 +311,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // 6 : weighting record
       if (varrec.compare("6") == 0) {
 
-        if (debug)
-          Rcpp::Rcout << "--- 6 ---" << std::endl;
-
         // single string
         std::string len;
         len = readtostring(por);
@@ -318,9 +318,14 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (b30int(len) < 0 || static_cast<size_t>(b30int(len)) > file.size())
           Rcpp::stop("Invalid string length in portable file.");
 
-        std::string wvar( b30int(len), '\0');
+        std::string wvar( static_cast<size_t>(b30int(len)), '\0');
         wvar = readstring(wvar, por);
         weightvars.push_back(wvar);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 6: weight variable %s\n", wvar);
+        // #nocov end
 
         varrec = readstring(varrec, por);
 
@@ -329,9 +334,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // 7 : variable records
       if (varrec.compare("7") == 0)
       {
-
-        if (debug)
-          Rcpp::Rcout << "--- 7 ---" << std::endl;
 
         // 0 or 1-255
         std::string vartyp;
@@ -347,11 +349,14 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (b30int(varnamelen) < 0 || static_cast<size_t>(b30int(varnamelen)) > file.size())
           Rcpp::stop("Invalid string length in portable file.");
 
-        std::string varname ( b30int(varnamelen), '\0' );
+        std::string varname ( static_cast<size_t>(b30int(varnamelen)), '\0' );
         varname = readstring(varname, por);
 
         // varname
         varnames.push_back(varname);
+
+        // labels are aligned with the variables, empty if there is none
+        varlabels.push_back("");
         ++nvarnames;
 
         double fmt_d = 0.0;
@@ -361,6 +366,10 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         unkstr = readtostring(por);
 
         fmt_d = dnum(unkstr);
+        // some files have the date and time format types shifted by 82
+        if (fmt_d > 82)
+          fmt_d -= 82;
+
         fmt_print_write(0) = fmt_d;
 
 
@@ -381,6 +390,10 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         unkstr = readtostring(por);
 
         fmt_d = dnum(unkstr);
+        // some files have the date and time format types shifted by 82
+        if (fmt_d > 82)
+          fmt_d -= 82;
+
         fmt_print_write(3) = fmt_d;
 
         // 8
@@ -396,34 +409,41 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         fmt_print_write(5) = fmt_d;
 
 
-        fmt.push_back(fmt_print_write);
+        fmt.push_back(Rcpp::clone(fmt_print_write));
 
         // varrec
         varrec = readstring(varrec, por);
 
 
-        if (debug) {
-          Rcpp::Rcout << varname << std::endl;
-          Rcpp::Rcout << varnamelen << std::endl;
-        }
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format(
+            "record 7: variable %s, %s, print format type %d width %d "
+            "decimals %d, write format type %d width %d decimals %d\n",
+            varname, vartypes.back() == 0 ? "numeric" :
+              tfm::format("string of %d bytes", vartypes.back()),
+            fmt_print_write(0), fmt_print_write(1), fmt_print_write(2),
+            fmt_print_write(3), fmt_print_write(4), fmt_print_write(5));
+        // #nocov end
       }
 
 
       // missing values
       if (varrec.compare("8") == 0) {
 
-        if (debug)
-          Rcpp::Rcout << "--- 8 ---" << std::endl;
         int32_t vartyp = 0;
 
         std::string misslen;
         misslen = readtostring(por);
 
+        if (varnames.empty())
+          Rcpp::stop("Missing values without a variable in portable file.");
+
         // char for > 0 otherwise its integer
-        ptrdiff_t pos = 0;
-        pos = distance(varnames.begin(), find(varnames.begin(),
+        size_t pos = 0;
+        pos = static_cast<size_t>(distance(varnames.begin(), find(varnames.begin(),
                                       varnames.end(),
-                                      varnames[nvarnames-1]));
+                                      varnames[static_cast<size_t>(nvarnames-1)])));
 
         vartyp = vartypes[pos];
         std::string miss_nam = varnames[pos];
@@ -432,14 +452,22 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (vartyp > 0) {
           if (b30int(misslen) < 0 || static_cast<size_t>(b30int(misslen)) > file.size())
             Rcpp::stop("Invalid string length in portable file.");
-          std::string miss( b30int(misslen), '\0' );
+          std::string miss( static_cast<size_t>(b30int(misslen)), '\0' );
           miss = readstring(miss, por);
 
           miss_val = miss;
         } else {
-          // same name as char
-          miss_val = b30str(misslen);
+          // a base 30 float, 15 digits give the same text as R
+          char missbuf[32];
+          snprintf(missbuf, sizeof(missbuf), "%.15g", dnum(misslen));
+          miss_val = missbuf;
         }
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 8: missing value %s of variable "
+                                     "%s\n", miss_val, miss_nam);
+        // #nocov end
 
         // create named char and push back
         Rcpp::CharacterVector missCV = miss_val;
@@ -457,20 +485,29 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         std::string lowthrux;
         lowthrux = readtostring(por);
 
-        std::string varname;
-        ptrdiff_t pos = 0;
+        if (varnames.empty())
+          Rcpp::stop("Missing range without a variable in portable file.");
 
-        pos = distance(varnames.begin(), find(varnames.begin(),
+        std::string varname;
+        size_t pos = 0;
+
+        pos = static_cast<size_t>(distance(varnames.begin(), find(varnames.begin(),
                                       varnames.end(),
-                                      varnames[nvarnames-1]));
+                                      varnames[static_cast<size_t>(nvarnames-1)])));
 
         varname = varnames[pos];
 
         Rcpp::NumericVector res(1);
-        res(0) = b30int(lowthrux);
+        res(0) = dnum(lowthrux);
 
         res.attr("names") = varname;
 
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record 9: missing values up to %d of "
+                                     "variable %s\n", dnum(lowthrux), varname);
+        // #nocov end
 
         loThruX.push_back(res);
 
@@ -484,20 +521,29 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         std::string xthruhigh;
         xthruhigh = readtostring(por);
 
-        std::string varname;
-        ptrdiff_t pos = 0;
+        if (varnames.empty())
+          Rcpp::stop("Missing range without a variable in portable file.");
 
-        pos = distance(varnames.begin(), find(varnames.begin(),
+        std::string varname;
+        size_t pos = 0;
+
+        pos = static_cast<size_t>(distance(varnames.begin(), find(varnames.begin(),
                                       varnames.end(),
-                                      varnames[nvarnames-1]));
+                                      varnames[static_cast<size_t>(nvarnames-1)])));
 
         varname = varnames[pos];
 
         Rcpp::NumericVector res(1);
-        res(0) = b30int(xthruhigh);
+        res(0) = dnum(xthruhigh);
 
         res.attr("names") = varname;
 
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record A: missing values from %d of "
+                                     "variable %s\n", dnum(xthruhigh), varname);
+        // #nocov end
 
         xThruHi.push_back(res);
 
@@ -509,27 +555,35 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // range of min and max val
       if (varrec.compare("B") == 0) {
 
-        if (debug)
-          Rcpp::Rcout << "--- B ---" << std::endl;
+        if (varnames.empty())
+          Rcpp::stop("Missing range without a variable in portable file.");
+
         std::string varname;
 
-        ptrdiff_t pos = 0;
-        pos = distance(varnames.begin(), find(varnames.begin(),
+        size_t pos = 0;
+        pos = static_cast<size_t>(distance(varnames.begin(), find(varnames.begin(),
                                       varnames.end(),
-                                      varnames[nvarnames-1]));
+                                      varnames[static_cast<size_t>(nvarnames-1)])));
 
         varname = varnames[pos];
 
         std::string minval;
         std::string maxval;
 
-        Rcpp::CharacterVector varrangCV(2);
+        Rcpp::NumericVector varrangCV(2);
 
         minval = readtostring(por); // min value
         maxval = readtostring(por); // max value
 
-        varrangCV(0) = b30str(minval);
-        varrangCV(1) = b30str(maxval);
+        varrangCV(0) = dnum(minval);
+        varrangCV(1) = dnum(maxval);
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record B: missing range %s to %s of "
+                                     "variable %s\n",
+                                     varrangCV(0), varrangCV(1), varname);
+        // #nocov end
 
         varrangnams.push_back(varname);
 
@@ -544,9 +598,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // variable label
       if (varrec.compare("C") == 0) {
 
-        if (debug)
-          Rcpp::Rcout << "--- C ---" << std::endl;
-
         std::string labellen;
 
         labellen = readtostring(por);
@@ -554,13 +605,18 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (b30int(labellen) < 0 || static_cast<size_t>(b30int(labellen)) > file.size())
           Rcpp::stop("Invalid string length in portable file.");
 
-        std::string label( b30int(labellen), '\0');
+        std::string label( static_cast<size_t>(b30int(labellen)), '\0');
         label = readstring(label, por);
 
+        // #nocov start
         if (debug)
-          Rcpp::Rcout << label << std::endl;
+          Rcpp::Rcout << tfm::format("record C: variable label \"%s\"\n", label);
+        // #nocov end
 
-        varlabels.push_back(label);
+        if (varlabels.empty())
+          Rcpp::stop("Variable label without a variable in portable file.");
+
+        varlabels.back() = label;
 
         varrec = readstring(varrec, por);
 
@@ -568,9 +624,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
       // D : value labels
       if (varrec.compare("D") == 0) {
-
-        if (debug)
-          Rcpp::Rcout << "--- D ---" << std::endl;
 
         std::string unk1;
         unk1 = readtostring(por);
@@ -590,11 +643,8 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           if (b30int(labelset) < 0 || static_cast<size_t>(b30int(labelset)) > file.size())
             Rcpp::stop("Invalid string length in portable file.");
 
-          std::string labelsetnam( b30int(labelset), '\0');
+          std::string labelsetnam( static_cast<size_t>(b30int(labelset)), '\0');
           labelsetnam = readstring(labelsetnam, por);
-
-          if (debug)
-            Rcpp::Rcout << labelsetnam << std::endl;
 
           labelsetnams.push_back(labelsetnam);
           ++nlabelsetnams;
@@ -603,9 +653,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
 
         std::string labelnum;
         labelnum = readtostring(por);
-
-        if (debug)
-          Rcpp::Rcout << labelnum << std::endl;
 
         int32_t labnums = 0;
         labnums = b30int(labelnum);
@@ -621,13 +668,13 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         ptrdiff_t pos = distance(varnames.begin(),
                                  find(varnames.begin(),
                                       varnames.end(),
-                                      labelsetnams[nlabelsetnams-1]));
+                                      labelsetnams[static_cast<size_t>(nlabelsetnams-1)]));
 
         if (pos < 0 || static_cast<size_t>(pos) >= vartypes.size())
           Rcpp::stop("Value labels for an unknown variable in portable file.");
 
         int32_t vartyp = 0;
-        vartyp = vartypes[pos];
+        vartyp = vartypes[static_cast<size_t>(pos)];
 
         if (vartyp == 0) {
 
@@ -639,14 +686,10 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
             labval = readtostring(por);
             labtxtlen = readtostring(por);
 
-            if (debug) {
-              Rcpp::Rcout << "l & t: " << labval << " " << labtxtlen << std::endl;
-            }
-
             if (b30int(labtxtlen) < 0 || static_cast<size_t>(b30int(labtxtlen)) > file.size())
               Rcpp::stop("Invalid string length in portable file.");
 
-            std::string labtxt ( b30int(labtxtlen), '\0');
+            std::string labtxt ( static_cast<size_t>(b30int(labtxtlen)), '\0');
             labtxt = readstring(labtxt, por);
 
             double lab_d = 0.0;
@@ -667,7 +710,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
             if (b30int(labval_len) < 0 || static_cast<size_t>(b30int(labval_len)) > file.size())
               Rcpp::stop("Invalid string length in portable file.");
 
-            std::string labval( b30int(labval_len), '\0');
+            std::string labval( static_cast<size_t>(b30int(labval_len)), '\0');
             labval = readstring(labval, por);
 
             std::string labtxtlen;
@@ -676,7 +719,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
             if (b30int(labtxtlen) < 0 || static_cast<size_t>(b30int(labtxtlen)) > file.size())
               Rcpp::stop("Invalid string length in portable file.");
 
-            std::string labtxt( b30int(labtxtlen), '\0');
+            std::string labtxt( static_cast<size_t>(b30int(labtxtlen)), '\0');
             labtxt = readstring(labtxt, por);
 
             labvals[i] = labval;
@@ -687,10 +730,15 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           labvals.attr("names") = labtxts;
         }
 
+        // #nocov start
         if (debug) {
-          Rcpp::Rcout << labtxts << std::endl;
-          Rcpp::Rcout << labvals <<std::endl;
+          std::string sets;
+          for (int32_t i = nlabelsetnams - nolab; i < nlabelsetnams; ++i)
+            sets += (sets.empty() ? "" : ", ") + labelsetnams[static_cast<size_t>(i)];
+          Rcpp::Rcout << tfm::format("record D: %d value labels of variable %s\n",
+                                     labnums, sets);
         }
+        // #nocov end
 
         // push it back nolab times so that it matches the labelsetnams
         for (int32_t i = 0; i < nolab; ++i)
@@ -706,9 +754,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       // documentation
       if (varrec.compare("E") == 0) {
 
-        if (debug)
-          Rcpp::Rcout << "--- E ---" << std::endl;
-
         std::string doclen;
         int32_t doclen_i = 0;
 
@@ -719,6 +764,11 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
         if (doclen_i < 0 || static_cast<size_t>(doclen_i) > file.size())
           Rcpp::stop("Invalid number of document lines in portable file.");
 
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("record E: %d document lines\n", doclen_i);
+        // #nocov end
+
         for (int32_t i = 0; i < doclen_i; ++i)
         {
           std::string linelen;
@@ -727,11 +777,8 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           if (b30int(linelen) < 0 || static_cast<size_t>(b30int(linelen)) > file.size())
             Rcpp::stop("Invalid string length in portable file.");
 
-          std::string docline( b30int(linelen), '\0');
+          std::string docline( static_cast<size_t>(b30int(linelen)), '\0');
           docline = readstring(docline, por);
-
-          if (debug)
-            Rcpp::Rcout << docline << std::endl;
 
           doc.push_back(docline);
         }
@@ -750,9 +797,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     }
 
 
-    if (debug)
-      Rcpp::Rcout << "varrec " << varrec << std::endl;
-
     int32_t n = 0;
     int32_t nvars = 0;
     nvars = static_cast<int32_t>(varnames.size());
@@ -769,13 +813,10 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     // Data part found. Starts with F ends with Z...
     if ( varrec.compare("F") == 0) {
 
-      if (debug)
-        Rcpp::Rcout << "--- F ---" << std::endl;
-
       if (vars <= 0 || vars > nvars || static_cast<size_t>(vars) > vartypes.size())
         Rcpp::stop("The number of variables in the data record is invalid.");
 
-      size_t data_begin = por.tellg();
+      size_t data_begin = static_cast<size_t>(por.tellg());
 
       // dry run until end of file is reached ----------------------------------
       for (int32_t kk = 0; kk < R_PosInf; ++kk) {
@@ -784,23 +825,19 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           std::string val;
           val = readtostring(por);
 
-          if (debug)
-            Rcpp::Rcout << val << std::endl;
-
           // check that eof is really reached and not only a string "Z"
           // if (por.peek() == EOF)
           eof = val.find_first_not_of("Z") == std::string::npos;
 
           if (eof) {
+            // #nocov start
             if (debug)
-              Rcpp::Rcout << "End of file found. n is " << n << std::endl;
+              Rcpp::Rcout << "end of data marker found\n";
+            // #nocov end
             break;
           }
 
-          int32_t const type = vartypes[ii];
-
-          if (debug)
-            Rprintf("type: %d\n", type);
+          int32_t const type = vartypes[static_cast<size_t>(ii)];
 
           switch(type)
           {
@@ -819,7 +856,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
                 Rcpp::stop("Invalid string length in portable file.");
 
 
-              std::string val_s (val_s_len, '\0');
+              std::string val_s (static_cast<size_t>(val_s_len), '\0');
               val_s = readstring(val_s, por);
 
               break;
@@ -836,11 +873,14 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
       }
 
 
+      // #nocov start
       if (debug)
-        Rcpp::Rcout << "Dry run finished. n is known import beginns" << std::endl;
+        Rcpp::Rcout << tfm::format("record F at %d: %d cases of %d variables\n",
+                                   data_begin - 1, n, vars);
+      // #nocov end
 
       // back to the data_begin part
-      por.seekg(data_begin);
+      por.seekg(static_cast<std::streamoff>(data_begin));
 
     }
 
@@ -848,7 +888,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
     // 1. Create data frame --------------------------------------------------
     for (int32_t i=0; i<nvars; ++i)
     {
-      int32_t const type = vartypes[i];
+      int32_t const type = vartypes[static_cast<size_t>(i)];
       switch(type)
       {
       case 0:
@@ -870,7 +910,7 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           std::string val;
           val = readtostring(por);
 
-          int32_t const type = vartypes[ii];
+          int32_t const type = vartypes[static_cast<size_t>(ii)];
 
           switch(type)
           {
@@ -878,13 +918,6 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
           {
             double val_d = 0.0;
             val_d = dnum(val);
-
-            if (debug) {
-              Rcpp::Rcout << varnames[ii] << std::endl;
-
-              Rcpp::Rcout << val << std::endl;
-              Rprintf("%f\n", val_d);
-            }
 
 
             REAL(VECTOR_ELT(df,ii))[kk] = val_d;
@@ -900,8 +933,11 @@ Rcpp::List readpor(const char * filePath, const bool debug, std::string encStr,
               Rcpp::stop("Invalid string length in portable file.");
 
 
-            std::string val_s (val_s_len, '\0');
+            std::string val_s (static_cast<size_t>(val_s_len), '\0');
             val_s = readstring(val_s, por);
+
+            // values are padded to the width of the variable
+            rtrim(val_s);
 
             Rcpp::as<Rcpp::CharacterVector>(df[ii])[kk] = val_s;
 
