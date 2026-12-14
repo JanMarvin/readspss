@@ -1,4 +1,6 @@
-# readspss 0.21
+# readspss 1.0
+
+This release marks reading and writing of SPSS files as stable.
 
 ## New features
 

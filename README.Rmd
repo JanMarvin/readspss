@@ -26,16 +26,16 @@ read functions imports everything into a data frame. Including long strings and
 labels. Various features such as importing of value label or missings are tested
 and are working as intended.
 
-The package features reading of
+The package reads
 
 * sav files,
 * zsav files,
 * encrypted sav files and
 * por files
 
-and (experimental) writing support of (un)compressed
+and writes
 
-* sav files and
+* sav files,
 * zsav files and
 * por files.
 

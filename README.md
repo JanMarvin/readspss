@@ -17,16 +17,16 @@ tested. The read functions imports everything into a data frame.
 Including long strings and labels. Various features such as importing of
 value label or missings are tested and are working as intended.
 
-The package features reading of
+The package reads
 
 - sav files,
 - zsav files,
 - encrypted sav files and
 - por files
 
-and (experimental) writing support of (un)compressed
+and writes
 
-- sav files and
+- sav files,
 - zsav files and
 - por files.
 
@@ -51,8 +51,8 @@ Reading of sav and por files is considered feature complete.
 Writing of (un)compressed sav, zsav and por files is implemented and
 considered working. Strings of up to 32767 bytes, labels, user defined
 missing values, dates and date times are written. Files written by
-`write_sav` and `write_por` were opened and saved again in SPSS
-(see `tools/spss-writer-notes.md`).
+`write_sav` and `write_por` were opened and saved again in SPSS (see
+`tools/spss-writer-notes.md`).
 
 Functions come in snake case (`read_sav()`) and in the dotted legacy
 spelling (`read.sav()`). `read_sav()` can read selected rows and columns
