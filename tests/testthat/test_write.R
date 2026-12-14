@@ -653,13 +653,20 @@ test_that("snake_case and dotted writers agree", {
   p2 <- tempfile(fileext = ".por")
   on.exit(unlink(c(t1, t2, p1, p2)))
 
+  stamps <- c("filetime", "filedate", "datestamp", "timestamp")
+  unstamped <- function(x) {
+    for (a in stamps)
+      attr(x, a) <- NULL
+    x
+  }
+
   write.sav(dd, t1, add.rownames = TRUE)
   write_sav(dd, t2, add_rownames = TRUE)
-  expect_identical(read_sav(t1), read_sav(t2))
+  expect_identical(unstamped(read_sav(t1)), unstamped(read_sav(t2)))
 
   write.por(dd, p1, toEncoding = "CP1252")
   write_por(dd, p2, to_encoding = "CP1252")
-  expect_identical(read_por(p1), read_por(p2))
+  expect_identical(unstamped(read_por(p1)), unstamped(read_por(p2)))
 
   expect_error(write_sav(dd), "need a path")
   expect_error(write.sav(dd), "need a path")
