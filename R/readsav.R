@@ -555,7 +555,9 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
         col <- match(toupper(mvar), toupper(names(data)))
 
         if (is.na(col)) {
-          warning("Missing values declared for unknown variable ", mvar, ".")
+          if (debug)
+            cat("missing values declared for unknown variable ", mvar,
+                ", ignored\n", sep = "")
           next
         }
 
@@ -589,7 +591,9 @@ read_sav <- function(file, convert_factors = TRUE, generate_factors = TRUE,
       col <- match(toupper(longlabname), toupper(names(data)))
 
       if (is.na(col)) {
-        warning("Value labels declared for unknown variable ", longlabname, ".")
+        if (debug)
+          cat("value labels declared for unknown variable ", longlabname,
+              ", ignored\n", sep = "")
         next
       }
 

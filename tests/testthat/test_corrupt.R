@@ -191,10 +191,19 @@ test_that("labels and missing values of long strings are applied", {
   expect_warning(read_sav(part, generate_factors = FALSE),
                  "Missing factor labels")
 
-  expect_warning(read_sav(insert(labels("nope", "aaa", "A"))),
-                 "unknown variable nope")
-  expect_warning(read_sav(insert(missings("nope", "aaa"))),
-                 "unknown variable nope")
+  # records left behind for a variable that is no longer in the file are
+  # ignored and only reported in debug mode
+  stale <- insert(labels("nope", "aaa", "A"))
+  expect_silent(read_sav(stale))
+  expect_match(capture.output(read_sav(stale, debug = TRUE)),
+               "value labels declared for unknown variable nope",
+               all = FALSE)
+
+  stale <- insert(missings("nope", "aaa"))
+  expect_silent(read_sav(stale))
+  expect_match(capture.output(read_sav(stale, debug = TRUE)),
+               "missing values declared for unknown variable nope",
+               all = FALSE)
 
   miss <- insert(missings("ls", c("aaa", "ccc")))
   got <- read_sav(miss, use_missings = FALSE)

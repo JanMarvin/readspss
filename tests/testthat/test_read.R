@@ -84,6 +84,30 @@ test_that("very long string entries that do not match the variables are not join
   expect_equal(res$cccc, dd$cccc)
 })
 
+test_that("very long string entries of variables that are gone are ignored", {
+  tmp <- tempfile(fileext = ".sav")
+  on.exit(unlink(tmp))
+
+  dd <- data.frame(aaaa = c("a", "b"),
+                   long = c(strrep("x", 300), strrep("y", 600)),
+                   stringsAsFactors = FALSE)
+  write_sav(dd, tmp, compress = FALSE)
+
+  con <- file(tmp, "rb")
+  raw <- readBin(con, "raw", file.size(tmp))
+  close(con)
+
+  pat <- charToRaw("LONG=00600")
+  pos <- which(raw == pat[1])
+  pos <- pos[vapply(pos, function(i) all(raw[i + seq_along(pat) - 1L] == pat), NA)]
+  expect_length(pos, 1L)
+  raw[pos + 0:3] <- charToRaw("GONE")
+  writeBin(raw, tmp)
+
+  expect_silent(res <- read_sav(tmp))
+  expect_equal(res$aaaa, dd$aaaa)
+})
+
 test_that("character codes of a file select the encoding", {
   tmp <- tempfile(fileext = ".sav")
   on.exit(unlink(tmp))
