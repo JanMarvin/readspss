@@ -435,6 +435,18 @@ inline std::string pfnum(double x)
     x = -x;
   }
 
+  // integers are written as exact base 30 digits. Scaling them by a power of
+  // 30 is inexact (99 / 30 is not 3.3), 99 would be read back as 98.999...
+  if (x == floor(x) && x < 9007199254740992.0) {
+    uint64_t n = static_cast<uint64_t>(x);
+    std::string digits;
+    while (n > 0) {
+      digits.insert(digits.begin(), DIG30[n % 30]);
+      n /= 30;
+    }
+    return val_s + digits;
+  }
+
   e = floor(log(x) / log(30.0));
   b = x / pow(30.0, e);
   c = floor(b);

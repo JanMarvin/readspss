@@ -290,6 +290,10 @@ void writepor(const char * filePath, Rcpp::DataFrame dat)
             if (elt != NA_STRING)
               val_s = Rcpp::as<std::string>(elt);
 
+            // values are padded to the width of the variable
+            if (val_s.size() < static_cast<size_t>(type))
+              val_s.append(static_cast<size_t>(type) - val_s.size(), ' ');
+
             file += writestr(val_s, 0);
             break;
           }
