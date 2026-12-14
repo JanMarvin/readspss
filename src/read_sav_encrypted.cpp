@@ -42,8 +42,10 @@ int32_t encryptfile (const char * filePath, std::string const &outpath,
 
   std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>
     aes (EVP_CIPHER_CTX_new (), &EVP_CIPHER_CTX_free);
+  // #nocov start
   if (aes == nullptr)
     Rcpp::stop("could not create the cipher context");
+  // #nocov end
 
   char *argv = (char *)pass.c_str();
 
@@ -78,17 +80,21 @@ int32_t encryptfile (const char * filePath, std::string const &outpath,
 
     // the decrypted file is written to a file in the session temp directory
     std::fstream outfile (outpath, std::ios::out | std::ios::binary);
+    // #nocov start
     if (!outfile.is_open())
       Rcpp::stop("Could not open the temporary file %s.", outpath);
+    // #nocov end
 
     /* Decrypt entire input. */
     while (sav.read ((char*)inblock, 16))
     {
       uint8_t outblock[16];
 
+      // #nocov start
       if (EVP_DecryptUpdate (aes.get (), outblock, &outlen, inblock, 16) != 1 ||
           outlen != 16)
         Rcpp::stop("decryption failed");
+      // #nocov end
       outfile.write((char *)(&outblock[0]), 16);
     }
     outfile.close();

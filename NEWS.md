@@ -1,3 +1,21 @@
+# readspss 1.1 (development version)
+
+## Bug fixes
+
+* `read_spss()` and `read.spss()` returned an error after the message for a
+  file with an unknown ending. They now return `NULL` after the message, as
+  they do for a file that is not found.
+
+## Minor changes
+
+* Value labels and missing values of long strings declared for a variable that
+  is no longer in the file are ignored without a warning, spreadsheet and
+  statistics software leave such records behind when variables are removed.
+  `debug = TRUE` reports them.
+
+* Improved hardening and error messages for damaged sav and por files, and
+  more tests.
+
 # readspss 1.0
 
 This release marks reading and writing of SPSS files as stable.

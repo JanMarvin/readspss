@@ -31,8 +31,10 @@
 void write_data(Rcpp::DataFrame dat, int32_t cflag, int64_t n,
                 const fields_t &fields, std::fstream& sav, bool swapit) {
 
+  // #nocov start
   if (!sav.is_open())
     Rcpp::stop("Could not write data");
+  // #nocov end
 
   int32_t const nfields = static_cast<int32_t>(fields.col.size());
 

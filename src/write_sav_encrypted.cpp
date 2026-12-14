@@ -39,8 +39,10 @@ void writeencrypted(const char * plainPath, const char * filePath,
                     std::string pass) {
 
   std::fstream plain (plainPath, std::ios::in | std::ios::binary);
+  // #nocov start
   if (!plain.is_open())
     Rcpp::stop("Could not open the temporary file %s.", plainPath);
+  // #nocov end
 
   std::vector<uint8_t> data(
     (std::istreambuf_iterator<char>(plain)), std::istreambuf_iterator<char>());
@@ -55,18 +57,24 @@ void writeencrypted(const char * plainPath, const char * filePath,
 
   std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>
     aes (EVP_CIPHER_CTX_new (), &EVP_CIPHER_CTX_free);
+  // #nocov start
   if (aes == nullptr)
     Rcpp::stop("could not create the cipher context");
+  // #nocov end
 
   int32_t retval = EVP_EncryptInit_ex (
     aes.get (), EVP_aes_256_ecb (), nullptr, key, nullptr);
+  // #nocov start
   if (retval != 1)
     Rcpp::stop("could not initialize the cipher context");
+  // #nocov end
   EVP_CIPHER_CTX_set_padding (aes.get (), 0);
 
   std::fstream sav (filePath, std::ios::out | std::ios::binary);
+  // #nocov start
   if (!sav.is_open())
     Rcpp::stop("Could not open %s for writing.", filePath);
+  // #nocov end
 
   // the 36 byte common wrapper header, file type "SAV"
   uint8_t const header[36] = {
@@ -80,9 +88,11 @@ void writeencrypted(const char * plainPath, const char * filePath,
   for (size_t off = 0; off < data.size(); off += 16) {
     uint8_t outblock[16];
     int32_t outlen = 0;
+    // #nocov start
     if (EVP_EncryptUpdate (aes.get (), outblock, &outlen,
                           data.data() + off, 16) != 1 || outlen != 16)
       Rcpp::stop("encryption failed");
+    // #nocov end
     sav.write(reinterpret_cast<const char*>(outblock), 16);
   }
 }

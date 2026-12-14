@@ -25,8 +25,8 @@ read_spss <- function(x, ...) {
   } else if (tolower(file) == "por") {
     res <- read_por(x, ...)
   } else {
-    message(c("Sorry file extension is either not detected or not known sav.",
-              "You could try read_sav or read_por with override option."))
+    return(message("Sorry file extension is either not detected or not known. ",
+                   "You could try read_sav or read_por with override option."))
   }
 
   res
@@ -47,8 +47,8 @@ read.spss <- function(x, ...) {
   } else if (tolower(file) == "por") {
     res <- read.por(x, ...)
   } else {
-    message(c("Sorry file extension is either not detected or not known sav.",
-              "You could try read.sav or read.por with override option."))
+    return(message("Sorry file extension is either not detected or not known. ",
+                   "You could try read.sav or read.por with override option."))
   }
 
   res
